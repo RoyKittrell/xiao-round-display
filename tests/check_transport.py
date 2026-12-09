@@ -11,16 +11,20 @@ class Transport(unittest.TestCase):
   from unittest.mock import Mock,PropertyMock
   driver=Mock(is_open=True,write_timeout=.01)
   type(driver).out_waiting=PropertyMock(side_effect=[7,3,0])
-  port=transport.UsbPort(driver);port.flush();driver.flush.assert_not_called()
+  port=transport.UsbPort(driver)
+  with patch.object(transport.time,'monotonic',side_effect=[0,.001,.002]),patch.object(transport.time,'sleep') as sleep:
+   port.flush();self.assertEqual(sleep.call_count,2)
+  driver.flush.assert_not_called()
   driver.__enter__=Mock(return_value=driver);driver.__exit__=Mock(return_value=False)
   with port as opened:self.assertIs(opened,port)
   driver.__exit__.assert_called_once()
  def test_usb_stalled_queue_times_out_and_closed_port_fails(self):
   from unittest.mock import Mock
   driver=Mock(is_open=True,write_timeout=.01,out_waiting=10)
-  port=transport.UsbPort(driver);started=transport.time.monotonic()
-  with self.assertRaises(TimeoutError):port.flush()
-  self.assertLess(transport.time.monotonic()-started,.5)
+  port=transport.UsbPort(driver)
+  with patch.object(transport.time,'monotonic',side_effect=[0,0,.01]),patch.object(transport.time,'sleep') as sleep:
+   with self.assertRaises(TimeoutError):port.flush()
+   sleep.assert_called_once_with(.005)
   driver.flush.assert_not_called();driver.is_open=False
   with self.assertRaises(OSError):port.flush()
  def test_usb_queue_error_reaches_existing_reconnect_path(self):
