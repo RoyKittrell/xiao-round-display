@@ -26,6 +26,9 @@ public:
     if(nowUs-lastCrankUs>timeout)return 0;
     return 60000000.0f/intervalUs;
   }
+  void resumeCounters(uint16_t count,uint16_t time){
+    revolutions=count;eventTime=time;phase=0;intervalUs=0;haveCrank=false;
+  }
   uint16_t count()const{return revolutions;}
   uint16_t time()const{return eventTime;}
   void measurement(uint8_t out[5])const{

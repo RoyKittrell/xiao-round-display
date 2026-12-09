@@ -37,6 +37,9 @@ See [device modules and installation](device_profiles/README.md),
 - Standard Bluetooth cycling cadence and power services for Apple Watch workouts.
 - Live/Ride/Averages/Peaks pages with estimated speed, distance and mechanical work.
 - Metric/imperial units, editable distance per turn and a fresh ride on every startup.
+- Battery icon with approximate charge percentage and low-battery colours.
+- Sleep after 30 minutes without pedal input; pedal wake starts a fresh ride.
+- Persistent battery history with separate awake/sleep runtime estimates and Wi-Fi log export.
 - Display-only Demo Mode, persistent pedal logs and saved on-device settings.
 
 ![Gym XIAO live touchscreen dashboard in its printed enclosure](docs/media/gym-xiao-demo.gif)

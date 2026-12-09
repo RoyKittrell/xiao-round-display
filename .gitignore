@@ -76,3 +76,10 @@ device_profiles/build/
 orientation-settings.json
 orientation-status.json
 orientation-*.tmp
+
+# Local battery measurements and reports
+battery.csv
+battery-prev.csv
+battery-current.csv
+battery-previous.csv
+battery-report.json

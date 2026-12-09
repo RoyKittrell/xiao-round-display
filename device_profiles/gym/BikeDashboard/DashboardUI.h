@@ -9,6 +9,7 @@
 #include <Fonts/FreeSansBold24pt7b.h>
 #include "BrightnessGesture.h"
 #include "Backlight.h"
+#include "BatteryMonitor.h"
 #include "TouchContact.h"
 #include "ScreenOrientation.h"
 
@@ -298,6 +299,14 @@ void uiDraw() {
       int i=y*240+x;if(edgeMask[i])pixels[i]=greenPalette[edgeMask[i]][bayer[(y%4)*4+x%4]];
     }
   }
+  uint16_t batteryColour=batteryLevel<0?UI_MUTED:batteryLevel<=10?0xf800:batteryLevel<=20?UI_GOLD:UI_MUTED;
+  canvas.drawRoundRect(89,10,16,8,2,batteryColour);
+  canvas.fillRect(105,12,2,4,batteryColour);
+  if(batteryLevel>0)canvas.fillRect(91,12,max(1,12*batteryLevel/100),4,batteryColour);
+  char batteryText[12];
+  if(batteryLevel<0)snprintf(batteryText,sizeof(batteryText),"--%%");
+  else snprintf(batteryText,sizeof(batteryText),"~%d%%",batteryLevel);
+  uiSmall(batteryText,125,10,batteryColour);
   uiSmall(displayTitle,120,26,UI_MUTED);
   canvas.fillCircle(87,46,3,demoMode?UI_GOLD:(healthy?UI_GREEN:0xf800));
   uiSmall(demoMode?"DEMO DATA":(healthy?"RECORDING":"LOG ERROR"),126,43,demoMode?UI_GOLD:(healthy?UI_GREEN:0xf800));

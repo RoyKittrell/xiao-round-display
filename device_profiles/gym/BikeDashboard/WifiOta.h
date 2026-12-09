@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <atomic>
 #include <esp_ota_ops.h>
 #include <esp_app_desc.h>
 #include <esp_flash.h>
@@ -10,7 +11,7 @@
 #endif
 // Uses the provisioned TLS certificate and controller token, never plaintext OTA.
 class WifiOta {
- static inline volatile bool busy=false;
+ static inline std::atomic<bool> busy{false},sleepPending{false};
  static inline volatile uint32_t restartAt=0;
  static bool writeAll(mbedtls_ssl_context* ssl,const char* text){
   size_t left=strlen(text);uint32_t end=millis()+10000;
@@ -41,13 +42,15 @@ class WifiOta {
 public:
  static inline void (*beforeRestart)()=nullptr;
  static bool acknowledge(mbedtls_ssl_context* ssl){return writeAll(ssl,"OK\n");}
- static bool active(){return busy;}
+ static bool active(){return busy.load();}
+ static bool reserveSleep(){sleepPending=true;if(busy.load()){sleepPending=false;return false;}return true;}
+ static void cancelSleep(){sleepPending=false;}
  static bool rebootDue(){return restartAt&&int32_t(millis()-restartAt)>=0;}
  static void service(){if(rebootDue()){if(beforeRestart)beforeRestart();ESP.restart();}}
  static void status(Print& p){
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   char elf[65];hex(esp_app_get_description()->app_elf_sha256,elf);
-  p.printf("OTA supported=1 version=1 profile=%s elf=%s address=0x%lx busy=%d\n",XIAO_DEVICE_PROFILE,elf,(unsigned long)esp_ota_get_running_partition()->address,busy);
+  p.printf("OTA supported=1 version=1 profile=%s elf=%s address=0x%lx busy=%d\n",XIAO_DEVICE_PROFILE,elf,(unsigned long)esp_ota_get_running_partition()->address,int(busy.load()));
 #else
   p.println("OTA supported=0");
 #endif
@@ -65,8 +68,10 @@ public:
   if(busy){writeAll(ssl,"ERR busy\n");return;}
   // Closing after HELLO is a read-only availability/build check.
   if(sscanf(request,"UPDATE 1 %lu %64s %64s %15s %64s %c",&size,shaText,layoutText,profile,expectedElf,&extra)!=5||!digestText(shaText)||!digestText(layoutText)||!digestText(expectedElf)||strcmp(layoutText,partitionHash)||strcmp(profile,XIAO_DEVICE_PROFILE)||size<256||size>next->size){writeAll(ssl,"ERR request\n");return;}
-  esp_ota_handle_t handle=0;if(esp_ota_begin(next,size,&handle)!=ESP_OK){writeAll(ssl,"ERR begin\n");return;}
-  busy=true;bool ok=writeAll(ssl,"READY\n");mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);mbedtls_sha256_starts(&sha,0);
+  busy=true;
+  if(sleepPending.load()){busy=false;writeAll(ssl,"ERR sleeping\n");return;}
+  esp_ota_handle_t handle=0;if(esp_ota_begin(next,size,&handle)!=ESP_OK){busy=false;writeAll(ssl,"ERR begin\n");return;}
+  bool ok=writeAll(ssl,"READY\n");mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);mbedtls_sha256_starts(&sha,0);
   uint8_t block[2048];size_t received=0;uint32_t totalEnd=millis()+180000;
   while(ok&&received<size&&int32_t(totalEnd-millis())>0){int n=readSome(ssl,block,min(size_t(size-received),sizeof(block)),millis()+15000);if(n<=0){ok=false;break;}if(esp_ota_write(handle,block,n)!=ESP_OK){ok=false;break;}mbedtls_sha256_update(&sha,block,n);received+=n;}
   uint8_t digest[32];char actual[65];mbedtls_sha256_finish(&sha,digest);mbedtls_sha256_free(&sha);hex(digest,actual);

@@ -13,6 +13,7 @@
 #include "VirtualWheel.h"
 #include "CscControl.h"
 #include <atomic>
+#include "RideSleepState.h"
 
 // USB/TLS carry controls. Bluetooth exposes only the standard read/notify CSC
 // sensors (real cranks, virtual wheel and estimated power), plus the standard
@@ -31,6 +32,8 @@ class HostLink:public Stream {
   uint16_t featureHandle=0;
   CyclingCadence cadence;
   RideStats rideTotals;VirtualWheel wheel;double bluetoothJoules=0;
+  uint64_t clockOffsetUs=0;
+  uint64_t clockUs()const{return clockOffsetUs+esp_timer_get_time();}
   uint32_t distanceMM=5000,rideSavedAt=0;bool wasMoving=false;
   WifiLink wifi;
   bool started=false,lineActive=false;
@@ -143,7 +146,7 @@ public:
         if(!packet||ble_gatts_indicate_custom(peer,cscControl->getHandle(),packet))controlBusy=false;
       }
     }
-    rideTotals.tick(esp_timer_get_time());
+    rideTotals.tick(clockUs());
     bool moving=realCadence()>0;
     if(rideTotals.dirty&&((wasMoving&&!moving)||uint32_t(millis()-rideSavedAt)>=30000))saveRide();
     wasMoving=moving;
@@ -164,7 +167,7 @@ public:
     }
   }
   void setResistance(int n){resistanceLevel=n;}
-  float realCadence()const{return cadence.rpm(esp_timer_get_time());}
+  float realCadence()const{return cadence.rpm(clockUs());}
   int16_t realPower()const{return estimatedWatts(realCadence(),resistanceLevel);}
   void powerPacket(uint8_t data[16])const{wheel.power(data,realPower(),cadence.count(),cadence.time(),uint16_t(uint64_t(bluetoothJoules/1000)));}
   RideStats& ride(){return rideTotals;}
@@ -175,19 +178,36 @@ public:
   void saveRide(){
     Preferences p;if(p.begin("bike-ride",false)){auto data=rideTotals.data();if(p.putBytes("totals",&data,sizeof(data))==sizeof(data)){rideTotals.dirty=false;rideSavedAt=millis();}p.end();}
   }
+  void captureSleep(RideSleepState& state){
+    rideTotals.tick(clockUs());state.totals=rideTotals.data();state.wheel=wheel;
+    state.cranks=cadence.count();state.crankTime=cadence.time();
+    state.bluetoothJoules=bluetoothJoules;state.clockUs=clockUs();
+  }
+  bool resumeSleep(const RideSleepState& state,uint64_t sleptUs){
+    RideStats check;if(!check.restore(state.totals))return false;
+    // Continue BLE sensor counters/timestamps, but start a fresh local ride
+    // after the 30-minute inactivity timeout. Never resurrect old totals.
+    clockOffsetUs=state.clockUs+sleptUs;
+    wheel=state.wheel;cadence.resumeCounters(state.cranks,state.crankTime);
+    bluetoothJoules=state.bluetoothJoules;newRide();return true;
+  }
   void newRide(){rideTotals.reset();saveRide();} // Watch counters remain monotonic.
   bool pairingVisible()const{return false;}
   const char* pairingPIN()const{return "";}
   uint16_t epoch()const{return inputEpoch;}
   bool bluetoothReady()const{return started;}
+  bool watchStreaming()const{return connected&&(subscribed||powerSubscribed);}
   bool cyclingReady()const{return started;}
   void crankPulse(uint32_t eventUs){
-    uint64_t now=esp_timer_get_time();uint64_t event=now-uint32_t(uint32_t(now)-eventUs);
+    uint64_t local=esp_timer_get_time();uint64_t event=clockOffsetUs+local-uint32_t(uint32_t(local)-eventUs);
     if(cadence.pulse(event)){
       float rpm=cadence.rpm(event);int watts=estimatedWatts(rpm,resistanceLevel);
       double before=rideTotals.data().joules;rideTotals.pulse(event,rpm,watts,metresPerRevolution());bluetoothJoules+=rideTotals.data().joules-before;wheel.pulse(event,rpm,metresPerRevolution());
     }
   }
+  // The wake closure has no precise edge time: do not time the next interval
+  // from the end of boot, which could invent a very short/high-power interval.
+  void forgetCrankInterval(){cadence.resumeCounters(cadence.count(),cadence.time());}
   void setPulsesPerRevolution(uint8_t n){cadence.calibrate(n);}
   uint8_t pulsesPerRevolution()const{return cadence.calibration();}
   void bluetoothStatus(){

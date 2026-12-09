@@ -94,7 +94,114 @@ Bluetooth on the Gym profile is reserved for cycling sensors, including the
 standard wheel-counter control point; it offers no helper/settings control writes. Wi-Fi settings are provisioned over USB. Neither the laptop nor Wi-Fi
 is needed for local sensing, display, calculation or Watch notifications.
 Same-profile updates can use paired Wi-Fi after one USB bootstrap; see
-[OTA.md](../device_profiles/OTA.md). No automatic sleep/wake feature is included.
+[OTA.md](../device_profiles/OTA.md). Automatic sleep/wake and battery logging are described below.
+
+## Battery indicator (Gym firmware r24)
+
+The top of every ride screen shows a small battery icon and approximate charge
+percentage, rounded to 5%. At 20% or less it is amber; at 10% or less it is red.
+The tilde means this is a voltage estimate, not a calibrated fuel gauge.
+Charging and exercise load can change the displayed estimate. No charging icon
+is inferred: this circuit does not expose charger state to the firmware.
+
+Connect the single-cell 3.7 V LiPo to the Round Display battery socket. Enable
+its A0 battery-read switch (KE1 on revision 1.1); keep the D6/backlight switch
+in its existing working position. Firmware samples A0 as an input through the
+board's 470k/470k divider, uses calibrated ADC millivolts multiplied by two,
+median-filters 16 samples and smooths readings every two seconds. It never drives
+A0 or changes the D2 pedal input. Out-of-range readings show `--%`; check the
+battery-read switch and connector if that appears. A disconnected/floating A0
+cannot always be distinguished from a real voltage, so enable the switch.
+
+`STATUS` includes `BATTERY millivolts=... percent=... estimated=1 pin=A0 divider=2`.
+[Seeed circuit reference](https://wiki.seeedstudio.com/seeedstudio_round_display_usage/).
+
+## Automatic sleep (Gym firmware r27)
+
+After 30 minutes without a debounced physical pedal-switch change, Gym XIAO
+flushes its logs, retains Bluetooth sensor continuity in RTC memory, blanks/sleeps the LCD,
+turns off the backlight and radios, and enters ESP32 deep sleep. Demo Mode stays
+awake for desk use. OTA transfers reserve the device against sleep.
+
+Movement changes D2/GPIO3 and wakes it. The wake level is selected opposite the
+stationary switch state, so a pedal parked over the magnet cannot cause a wake
+loop. The first closure that wakes the device is credited once. Opening the
+switch wakes without adding a turn. Boot/reconnection takes a few seconds; very
+fast turns during early boot can be missed. Touch and Wi-Fi cannot wake it.
+
+After this 30-minute inactivity timeout, pedal wake starts a **fresh ride at
+zero**: distance, work, elapsed/moving time, averages and peaks reset. The wake
+closure counts toward the new ride. Bluetooth wheel/crank sensor counters and
+accumulated sensor energy remain continuous across sleep for connected clients;
+they are separate from local ride totals. Cadence starts at zero and acquires a
+new complete interval after the uncertain wake closure, avoiding a startup spike.
+The old ride is never restored, even if the sleep itself was brief. Retained
+RTC memory is used only for sensor continuity. Power-on, reset and OTA restarts
+also start fresh. Settings and distance calibration remain unchanged.
+
+A physical off/on resets the ride only if it actually removes power: unplug USB
+first, because USB can keep the XIAO powered when the display switch is off.
+The peripheral boards still draw some standby power; sleep is not battery
+isolation. `STATUS` reports the 1800-second limit and whether this boot resumed.
+`SLEEP NOW` schedules the same sleep path after 1.5 seconds for bench testing;
+it does not change the normal 30-minute timeout.
+
+## Battery history and runtime estimates (Gym firmware r28)
+
+The controller logs a sample each minute plus boot, sleep, wake, source changes,
+user-confirmed full charge and firmware restarts. `/battery.csv` and
+`/battery-prev.csv` are rotated at 256 KiB each, independently of pedal logs.
+Samples include millivolts, approximate percentage, lifetime awake/sleep/USB/
+battery time, actual pedalling time, cycle awake/sleep totals, brightness, Wi-Fi
+connection and Watch subscriptions. No network credentials enter these logs.
+Sleep duration is recorded on the next pedal wake; there are no periodic radio
+wakeups just to log it. Logging continues independently of fresh ride resets.
+
+Aggregate counters and learned estimates are checkpointed in NVS every five
+minutes and at boot, sleep, source changes, full-charge marking and OTA restart.
+An abrupt physical power loss can lose up to five minutes of aggregate counters;
+CSV samples are flushed every minute. Time physically switched off is unknown,
+not counted as sleep. An NVS checkpoint failure or insufficient filesystem space
+is exposed as `BATTERYLOG ok=0`; the logger never formats or deletes pedal data.
+
+Power source defaults to AUTO: the ESP32-S3 hardware USB SOF connection detects a
+live laptop USB link even if no serial monitor is open. That time is excluded
+from discharge training. Without a live USB host it is **battery assumed**,
+not proof that external power is absent: wall chargers and suspended laptops can
+be invisible. Override with `BATTERY SOURCE USB` for an undetectable charger,
+`BATTERY SOURCE BATTERY` to confirm battery-only testing, or
+`BATTERY SOURCE AUTO` to resume laptop detection. Source changes during deep
+sleep cannot be observed, so sleep estimates also depend on that assumption.
+
+`BATTERY FULL` marks **user-confirmed** full charge (use the charging LED, not
+just the displayed percentage). If USB is detected, it arms a cycle that begins
+on disconnection; on battery it begins immediately. Charge detection never marks
+full automatically. Each cycle records mixed awake and sleep hours, allowing a
+real usage pattern to be compared with projected all-awake/all-asleep runtimes.
+A new full marker preserves lifetime observations and history.
+
+Active observations need a continuous battery-only period of at least 30 minutes
+and a 10-percentage-point decline, after allowing two minutes for voltage settling
+at a source change. Sleep observations need at least six hours and a 10-point
+decline with no USB observed at either end. Rising/invalid voltage percentages
+are excluded. `active_full_h=0` or `sleep_full_h=0` means **learning**, never an
+infinite runtime. Projections scale observed percentage loss to a full charge;
+they are approximate, not measured capacity or promises of time remaining.
+Brightness, radio activity, battery age/temperature and voltage recovery affect
+them. Very low sleep drain may require days to measure; do not extrapolate from
+noise or a short sleep test. No current sensor or charger-status GPIO was added.
+
+`BATTERY STATS` returns counters and estimates. `BATTERY LOG CURRENT 0` and
+`BATTERY LOG PREV 0` read 512-byte chunks with byte offsets over authenticated
+Wi-Fi or USB, keeping replies within the transport buffer. Export with:
+
+```
+python3 tools/export_battery_log.py \
+  --device usb:YOUR_CONTROLLER_SERIAL --output /tmp/xiao-battery-history
+```
+
+The exporter saves both CSVs and `battery-report.json`. It checks for rotation
+mid-export and does not change source/full-charge state or wake a sleeping unit.
 
 ## Validation limits
 
@@ -112,3 +219,20 @@ Offline tests exercise packet bytes,
 the power model, stop timeout, calibration, title encoding, persistence and storage
 protection. These observations do not establish watt accuracy or qualify another
 bike/controller. Physical Desktop/Gym purpose-swap testing remains outstanding.
+
+### Battery and sleep validation
+
+Gym r28 was installed on the originating S3 over paired Wi-Fi. The battery ADC
+returned a plausible voltage, the display remained near 30 FPS, laptop USB was
+correctly classified and excluded from battery-use time, and CSV export was
+retrieved and parsed over Wi-Fi. Earlier sleep builds physically woke from the
+pedal and a battery-only physical off/on cleared the ride. The latest fresh-ride
+on sleep-wake policy is covered by host tests; the 30-minute expiry was tested
+with the same sleep path via a manual command rather than a 30-minute live wait.
+
+Battery-history host tests cover USB exclusion, full-charge anchors, mixed
+awake/sleep accounting, projection gates, rejection of rising/invalid voltage,
+persistence-compatible history state and bounded Wi-Fi export/rotation handling.
+No full battery discharge, long-duration sleep drain or active-workout Watch
+reconnection after deep sleep has been measured. Runtime projections remain
+voltage-based approximations; the charger LED, not the percentage, confirms full.

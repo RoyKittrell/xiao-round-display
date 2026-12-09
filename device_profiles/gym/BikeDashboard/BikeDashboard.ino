@@ -31,8 +31,12 @@ struct SensorEvent {uint32_t timestamp; uint32_t interval; int level;};
 QueueHandle_t sensorQueue;
 volatile uint32_t queueDrops=0;
 bool sensorTaskOK=false;
+bool wakeClosurePending=false;
+TaskHandle_t sensorTaskHandle=nullptr;
 void record(const char *event,uint32_t timestamp,int level,uint32_t interval);
 #include "DashboardUI.h"
+#include "BatteryLog.h"
+#include "AutoSleep.h"
 
 void sensorTask(void*) {
   int sampled=digitalRead(SENSOR_PIN), accepted=sampled;
@@ -75,13 +79,13 @@ void record(const char *event, uint32_t timestamp, int level, uint32_t interval)
 }
 
 void status() {
-  hostLink.printf("STATUS firmware=bike-dashboard-r23 chip=%012llx pin=D2/GPIO3 level=%d closures=%lu transitions=%lu storage=%s full=%d bytes=%u debounce_us=%lu led_on=%d led_mode=%s wifi_supported=1 ble_supported=1 ble_ready=%d watch_csc=1 watch_power=1 gym_title=1 free_heap=%u max_alloc=%u\n",
+  hostLink.printf("STATUS firmware=bike-dashboard-r28 chip=%012llx pin=D2/GPIO3 level=%d closures=%lu transitions=%lu storage=%s full=%d bytes=%u debounce_us=%lu led_on=%d led_mode=%s wifi_supported=1 ble_supported=1 ble_ready=%d watch_csc=1 watch_power=1 gym_title=1 free_heap=%u max_alloc=%u\n",
     ESP.getEfuseMac(), digitalRead(SENSOR_PIN), (unsigned long)closures,
     (unsigned long)transitions, storageOK ? "OK" : "ERROR", logFull,
     storageOK ? (unsigned)logFile.size() : 0, (unsigned long)DEBOUNCE_US,
     digitalRead(LED_BUILTIN) == LOW, (!storageOK || logFull || queueDrops || !sensorTaskOK) ? "ERROR_FAST" : "RECORD_HEARTBEAT",
     hostLink.bluetoothReady(),ESP.getFreeHeap(),ESP.getMaxAllocHeap());
-  orientationStatus();hostLink.bluetoothStatus();hostLink.cyclingStatus();hostLink.powerStatus();hostLink.wifiStatus();
+  batteryStatus();batteryHistoryStatus();sleepStatus();orientationStatus();hostLink.bluetoothStatus();hostLink.cyclingStatus();hostLink.powerStatus();hostLink.wifiStatus();
 }
 
 void handleCommand() {
@@ -89,6 +93,17 @@ void handleCommand() {
   command.toUpperCase();
   if (command == "DEMO ON") {setDemo(true);hostLink.println("DEMO ON: simulated display data only");}
   else if(command == "DEMO OFF") {setDemo(false);hostLink.println("DEMO OFF: live sensor display");}
+  else if(command=="BATTERY STATS"){batteryHistoryStatus();}
+  else if(command=="BATTERY FULL"){batteryMarkFull();}
+  else if(command=="BATTERY SOURCE AUTO"){batterySourceSet(0);}
+  else if(command=="BATTERY SOURCE USB"){batterySourceSet(1);}
+  else if(command=="BATTERY SOURCE BATTERY"){batterySourceSet(2);}
+  else if(command.startsWith("BATTERY LOG ")){
+    char which[8],extra;unsigned long offset;
+    if(sscanf(command.c_str(),"BATTERY LOG %7s %lu %c",which,&offset,&extra)==2&&(!strcmp(which,"CURRENT")||!strcmp(which,"PREV")))batteryLogChunk(!strcmp(which,"PREV"),offset);
+    else hostLink.println("ERROR use BATTERY LOG CURRENT|PREV byte_offset");
+  }
+  else if(command=="SLEEP NOW"){sleepTestAt=millis()+1500;hostLink.println("SLEEP scheduled; pedal to wake");}
   else if(command.startsWith("TITLE ")) {
     if(setDisplayTitleHex(command.c_str()+6))titleStatus();else hostLink.println("ERROR invalid title; use 1..24 printable ASCII characters as hex");
   }
@@ -154,10 +169,12 @@ void handleCommand() {
 
 void setup() {
   hostLink.begin(115200);
-  WifiOta::beforeRestart=[](){if(logFile)logFile.flush();hostLink.saveRide();};
+  WifiOta::beforeRestart=[](){batteryLogService();batteryLogEvent("RESTART");batteryLogSave();if(logFile)logFile.flush();hostLink.saveRide();};
   digitalWrite(LED_BUILTIN, HIGH);
   pinMode(LED_BUILTIN, OUTPUT);
   command.reserve(40);
+  gpio_deep_sleep_hold_dis();gpio_hold_dis(gpio_num_t(D6));
+  rtc_gpio_deinit(gpio_num_t(SENSOR_PIN));
   pinMode(SENSOR_PIN, INPUT_PULLUP);
   candidate = stableState = digitalRead(SENSOR_PIN);
   candidateSince = micros();
@@ -171,11 +188,18 @@ void setup() {
   record("BOOT", micros(), stableState, 0);
   if (logFile) logFile.flush();
   sensorQueue=xQueueCreate(128,sizeof(SensorEvent));
-  if(sensorQueue) sensorTaskOK=xTaskCreatePinnedToCore(sensorTask,"bike-sensor",3072,nullptr,3,nullptr,0)==pdPASS;
-  // Each boot starts a fresh session. User settings/calibration remain saved;
-  // previous ride snapshots must never be restored into the new ride.
-  uiSetup();hostLink.setResistance(resistance);hostLink.newRide();
+
+  // Every boot starts a fresh ride. A validated sleep wake retains BLE sensor
+  // counters only; user settings/calibration remain saved in both cases.
+  batteryBegin();batteryService();uiSetup();hostLink.setResistance(resistance);
   Preferences sensorPrefs;if(sensorPrefs.begin("bike-ui",true)){hostLink.setPulsesPerRevolution(sensorPrefs.getUChar("ppr",1));sensorPrefs.end();}
+  restoreSleepingRide();batteryLogBegin(sleepRestored,lastSleepDurationUs);
+  if(sleepRestored&&wakeTarget==LOW){
+    wakeClosurePending=true;SensorEvent wakeEvent{micros(),0,LOW};if(sensorQueue)xQueueSend(sensorQueue,&wakeEvent,0);
+    // Do not enqueue a second closure if the switch already opened during boot.
+    stableState=LOW;
+  }
+  if(sensorQueue) sensorTaskOK=xTaskCreatePinnedToCore(sensorTask,"bike-sensor",3072,nullptr,3,&sensorTaskHandle,0)==pdPASS;
   uint64_t mac=ESP.getEfuseMac();
   snprintf(Board::BluetoothName,sizeof(Board::BluetoothName),"Gym Xiao-%02X%02X%02X",int((mac>>24)&255),int((mac>>32)&255),int((mac>>40)&255));
   hostLink.beginWifi();hostLink.beginBluetooth();
@@ -221,10 +245,11 @@ void wirelessCommands() {
 void loop() {
   SensorEvent event;
   while(sensorQueue && xQueueReceive(sensorQueue,&event,0)==pdTRUE) {
-    stableState=event.level;++transitions;
+    stableState=event.level;++transitions;lastPedalActivity=millis();
     if(stableState==LOW) {
       ++closures;haveClosure=true;lastClosure=event.timestamp;
       pulseIndicator=true;pulseIndicatorSince=millis();uiPulse(event.interval);hostLink.crankPulse(event.timestamp);
+      if(wakeClosurePending){hostLink.forgetCrankInterval();wakeClosurePending=false;}
     }
     record(stableState==LOW?"CLOSE":"OPEN",event.timestamp,stableState,event.interval);
   }
@@ -240,8 +265,10 @@ void loop() {
   wirelessCommands();
   touchService();
   demoService();
+  batteryService();batteryLogService();
   uiDraw();
   serviceScreenBrightness();
   updateIndicator();
+  autoSleepService();
   delay(1);
 }
