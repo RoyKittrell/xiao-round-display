@@ -5,7 +5,7 @@ spec=importlib.util.spec_from_file_location('sun_bridge',ROOT/'companion'/'sun_b
 import serial
 pixels=[(i*3571+19)%65536 for i in range(240*240)]
 class Board:
- def __init__(self,*a,**k):self.lines=[];self.memory=[None]*(240*240);self.packet_count=0;self.maximum=0;self.wifi=str(a[0] if a else "").startswith("wifi://")
+ def __init__(self,*a,**k):self.is_open=True;self.write_timeout=k.get("write_timeout",5);self.out_waiting=0;self.lines=[];self.memory=[None]*(240*240);self.packet_count=0;self.maximum=0;self.wifi=str(a[0] if a else "").startswith("wifi://")
  def __enter__(self):return self
  def __exit__(self,*a):assert self.memory==pixels
  def reset_input_buffer(self):pass

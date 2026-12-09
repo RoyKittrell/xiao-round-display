@@ -267,3 +267,12 @@ Desktop S3 public-r36, Desktop C6/Nordic public-r35 and Gym r23.
 ESP32 saves rotation in NVS. Nordic restores its saved absolute orientation when
 its helper reconnects; without the helper it starts at the original orientation
 after a reboot. Rotation settings remain separate from touch calibration.
+
+## 12. USB connection recovery
+
+Use helper2.15.1 or newer. USB writes now time out rather than leaving the
+helper stuck indefinitely after a connection failure. If the Mac sees the board
+but the helper remains disconnected, unplug the display's USB cable for five
+seconds and reconnect it with the display switch ON. Its existing device worker
+will retry automatically; there is no need to reinstall firmware or erase saved
+settings. A data-capable cable is required.

@@ -7,6 +7,27 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'companion')
 from display_transport import ReceiveBuffer,BluetoothSession,endpoint,connection
 import display_transport as transport
 class Transport(unittest.TestCase):
+ def test_usb_drain_never_calls_unbounded_driver_flush(self):
+  from unittest.mock import Mock,PropertyMock
+  driver=Mock(is_open=True,write_timeout=.01)
+  type(driver).out_waiting=PropertyMock(side_effect=[7,3,0])
+  port=transport.UsbPort(driver);port.flush();driver.flush.assert_not_called()
+  driver.__enter__=Mock(return_value=driver);driver.__exit__=Mock(return_value=False)
+  with port as opened:self.assertIs(opened,port)
+  driver.__exit__.assert_called_once()
+ def test_usb_stalled_queue_times_out_and_closed_port_fails(self):
+  from unittest.mock import Mock
+  driver=Mock(is_open=True,write_timeout=.01,out_waiting=10)
+  port=transport.UsbPort(driver);started=transport.time.monotonic()
+  with self.assertRaises(TimeoutError):port.flush()
+  self.assertLess(transport.time.monotonic()-started,.5)
+  driver.flush.assert_not_called();driver.is_open=False
+  with self.assertRaises(OSError):port.flush()
+ def test_usb_queue_error_reaches_existing_reconnect_path(self):
+  from unittest.mock import Mock,PropertyMock
+  driver=Mock(is_open=True,write_timeout=1)
+  type(driver).out_waiting=PropertyMock(side_effect=OSError('Disconnected'))
+  with self.assertRaises(OSError):transport.UsbPort(driver).flush()
  def test_gym_auto_prefers_usb_then_wifi_and_reserves_bluetooth(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);usb=root/'usb';prefs=root/'display-connection.json'

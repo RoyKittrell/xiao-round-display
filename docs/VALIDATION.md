@@ -20,6 +20,20 @@ firmware image is published.
 - Existing public default/configuration, source opt-in, astronomy, renderer,
   transport, privacy and native menu checks remain part of the release suite.
 
+## Helper 2.15.1 USB recovery
+
+- USB output draining polls the driver queue with a finite timeout instead of
+  calling macOS's potentially unbounded `tcdrain`. A timeout or disconnect goes
+  through the existing per-device reconnect path; protocol acknowledgements
+  still confirm delivery. Bluetooth and Wi-Fi transport behavior is unchanged.
+- Regression tests exercise a draining queue, a stalled queue, closed ports,
+  driver errors and context cleanup, without accessing hardware or accounts.
+- The originating desktop S3 recovered over USB with fresh control/orientation
+  acknowledgements and live feed deliveries. This required reconnecting the USB
+  cable after the existing driver connection stopped consuming queued bytes.
+  The fix prevents an indefinite helper stall; it cannot repair a wedged USB
+  link without reconnection. No firmware or settings changes are required.
+
 ## Screen-orientation coverage
 
 - Shared firmware CRC parser, strict bounds and full-screen coordinate inverses

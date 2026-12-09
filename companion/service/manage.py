@@ -67,8 +67,8 @@ def prepare_runtime():
 def build(python_path=None):
  staged=Path(tempfile.mkdtemp(prefix='xiao-helper-build-',dir='/tmp'))/(NAME+'.app');contents=staged/'Contents';macos=contents/'MacOS';macos.mkdir(parents=True,exist_ok=True)
  info={'CFBundleName':NAME,'CFBundleDisplayName':NAME,'CFBundleIdentifier':LABEL,
-       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'32',
-       'CFBundleShortVersionString':'2.15.0','LSUIElement':True,
+       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'33',
+       'CFBundleShortVersionString':'2.15.1','LSUIElement':True,
        'XIAOPythonPath':str(python_path or Path(sys.executable).absolute()),
        'NSBluetoothAlwaysUsageDescription':'Connects to your XIAO Round Display to send scene controls and live information without USB.',
        'NSLocationUsageDescription':'Uses your location once to set the local weather forecast on your XIAO display. The saved location is reused without continuous tracking.',

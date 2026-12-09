@@ -138,6 +138,25 @@ class GuardedPort:
     def readline(self):self.binding.check();return self.port.readline()
     def reset_input_buffer(self):self.binding.check();return self.port.reset_input_buffer()
 
+class UsbPort:
+    """Bounded USB drain: macOS tcdrain can hang after sleep/disconnection.
+
+    Writes already have a timeout; inspect the queued byte count instead of
+    entering the unbounded tty drain. Protocol ACKs still confirm delivery.
+    """
+    def __init__(self,port):self.port=port
+    def __getattr__(self,name):return getattr(self.port,name)
+    def __enter__(self):self.port.__enter__();return self
+    def __exit__(self,*args):return self.port.__exit__(*args)
+    def flush(self):
+        if not self.port.is_open:raise OSError('USB display port is closed')
+        timeout=self.port.write_timeout
+        end=time.monotonic()+max(0,float(timeout if timeout is not None else 5))
+        while self.port.out_waiting:
+            remaining=end-time.monotonic()
+            if remaining<=0:raise TimeoutError('USB display output queue did not drain')
+            time.sleep(min(.005,remaining))
+
 def open_port(device,*args,**kwargs):
     binding=_selection_guard
     if binding:
@@ -150,7 +169,7 @@ def open_port(device,*args,**kwargs):
     elif str(device).startswith('ble://'):port=BluetoothPort(device,*args,**kwargs)
     else:
         import serial
-        port=serial.Serial(device,*args,**kwargs)
+        port=UsbPort(serial.Serial(device,*args,**kwargs))
     return GuardedPort(port,binding) if binding else port
 
 def connection(root):
