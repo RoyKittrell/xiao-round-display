@@ -14,6 +14,7 @@
 #include "CscControl.h"
 #include <atomic>
 #include "RideSleepState.h"
+#include "WatchRecovery.h"
 
 // USB/TLS carry controls. Bluetooth exposes only the standard read/notify CSC
 // sensors (real cranks, virtual wheel and estimated power), plus the standard
@@ -44,6 +45,9 @@ class HostLink:public Stream {
   volatile uint16_t connection=0xffff;
   volatile int securityStatus=-1;
   volatile uint32_t connects=0,disconnects=0;
+  std::atomic<bool> reconnectPending{false};
+  WatchRecovery watchRecovery;
+  uint32_t advertisingAttempts=0,advertisingFailures=0;
   class ServerCallbacks:public BLEServerCallbacks {
     void onConnect(BLEServer* s,ble_gap_conn_desc* d)override{
       auto& h=*instance;if(h.connected){s->disconnect(d->conn_handle);return;}
@@ -55,7 +59,7 @@ class HostLink:public Stream {
       portENTER_CRITICAL(&h.controlMux);
       h.controlSubscribed=false;h.controlPending=false;h.controlBusy=false;
       portEXIT_CRITICAL(&h.controlMux);
-      BLEDevice::startAdvertising();
+      h.reconnectPending=true; // The main task retries after the stack finishes disconnecting.
     }
   } serverCallbacks;
   class SecurityCallbacks:public BLESecurityCallbacks {
@@ -129,7 +133,20 @@ public:
     featureHandle=feature->getHandle();ble_svc_gatt_changed(1,0xffff);
     started=featureHandle&&featureHandle!=0xffff;return started;
   }
+  void serviceWatchRecovery(){
+    uint32_t now=millis();
+    if(reconnectPending.exchange(false))watchRecovery.disconnected(now);
+    if(!started||!watchRecovery.checkDue(now,connected))return;
+    auto advertising=BLEDevice::getAdvertising();
+    // Leave healthy advertising and live connections alone. No radio reset,
+    // GATT invalidation, bond deletion, synthetic workout data or blocking wait.
+    if(!connected&&!advertising->isAdvertising()){
+      ++advertisingAttempts;if(!advertising->start())++advertisingFailures;
+    }
+  }
+  bool watchReconnectActive()const{return !connected&&(reconnectPending.load()||watchRecovery.urgent(millis()));}
   void serviceBluetooth(){
+    serviceWatchRecovery();
     // Handle counter changes on the same task as pedal events. Indications use
     // NimBLE's asynchronous path so the display/sensor loop never waits for ACK.
     if(controlPending){
@@ -213,7 +230,10 @@ public:
   void bluetoothStatus(){
     print("BLE ready=");print(started);print(" connected=");print(connected);
     print(" encrypted=");print(encrypted);print(" security_status=");print(securityStatus);
-    print(" connects=");print(connects);print(" disconnects=");println(disconnects);
+    print(" connects=");print(connects);print(" disconnects=");print(disconnects);
+    printf(" retry_s=%lu adv_active=%d adv_attempts=%lu adv_failures=%lu\n",
+      (unsigned long)watchRecovery.remainingSeconds(millis()),int(started&&BLEDevice::getAdvertising()->isAdvertising()),
+      (unsigned long)advertisingAttempts,(unsigned long)advertisingFailures);
   }
   void cyclingStatus(){
     print("CSC ready=");print(started);print(" subscribed=");print(subscribed);

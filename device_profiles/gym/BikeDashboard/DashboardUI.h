@@ -10,6 +10,8 @@
 #include "BrightnessGesture.h"
 #include "Backlight.h"
 #include "BatteryMonitor.h"
+#include "RideTime.h"
+#include "BatteryPowerUI.h"
 #include "TouchContact.h"
 #include "ScreenOrientation.h"
 
@@ -38,7 +40,7 @@ uint32_t milestoneAt=0, lastMilestone=0;
 uint32_t fpsAt=0, fpsFrames=0;
 float uiFps=0;
 int resistance=1;
-uint8_t mainMetric=0; // Watts, RPM, total distance.
+uint8_t mainMetric=0; // Watts, RPM, total distance, elapsed ride time.
 bool imperialUnits=false;int ridePage=0;
 RideStats demoRide;
 char displayTitle[25]="BIKE LAB";
@@ -51,6 +53,11 @@ BrightnessGesture brightnessGesture;
 Backlight screenBacklight;
 TouchContact screenTouch;
 int screenBrightness=60;
+bool batteryPanelOpen=false,workoutUiActive=false;
+BatteryScreenPolicy batteryScreenPolicy;
+extern int batteryPowerSource;
+bool batteryManualUsb();
+void batteryToggleManualUsb();
 uint32_t brightnessHintUntil=0,brightnessSaveAt=0;
 bool brightnessDirty=false;
 void setScreenBrightness(int level) {
@@ -141,7 +148,7 @@ void rideStatus(){
     imperialUnits?"imperial":"metric",(unsigned long)hostLink.distanceMillimetres(),d.metres,hostLink.realSpeedKph(),(unsigned long long)d.revolutions,d.elapsedUs/1e6,d.movingUs/1e6,d.joules/1000,ride.averageWatts(),ride.averageRpm(),ride.averageKph(),ride.overallWatts(),ride.overallKph(),d.maxWatts,d.maxRpm,d.maxKph);
 }
 void toggleMetric(){
-  mainMetric=(mainMetric+1)%3;Preferences p;
+  mainMetric=(mainMetric+1)%4;Preferences p;
   if(p.begin("bike-ui",false)){p.putUChar("main-metric",mainMetric);p.end();}
 }
 bool setDisplayTitleHex(const char* text){
@@ -184,7 +191,12 @@ void touchService() {
   if(!brightness.consumed&&!hostLink.pairingVisible()) {
     x=contact.x;y=contact.y;
     if(contact.down&&!touchHeld&&x>=0&&x<240&&y>=0&&y<240) {
-      if(demoMode && y>=25 && y<=60 && x>=60 && x<=180){setDemo(false);}
+      if(batteryPanelOpen){
+        if(x>=44&&x<=196&&y>=160&&y<=196)batteryToggleManualUsb();
+        else {batteryScreenPolicy.close();batteryPanelOpen=false;}
+      }
+      else if(y<=23&&x>=65&&x<=175){batteryScreenPolicy.open();batteryPanelOpen=true;}
+      else if(demoMode && y>=25 && y<=60 && x>=60 && x<=180){setDemo(false);}
       else if(y>=211&&x>=50&&x<=190){ridePage=(ridePage+1)%4;}
       else if(ridePage==0&&x>=40&&x<=200&&y>=70&&y<=125){toggleMetric();}
       else if((x-60)*(x-60)+(y-177)*(y-177)<=24*24)setResistance(resistance-1);
@@ -202,7 +214,7 @@ void uiSetup() {
   if(p.begin("bike-ui",true)){
     resistance=constrain(p.getUChar("resistance",1),1,8);
     mainMetric=p.getUChar("main-metric",p.getBool("show-rpm",false)?1:0);
-    if(mainMetric>2)mainMetric=0;
+    if(mainMetric>3)mainMetric=0;
     imperialUnits=p.getBool("imperial",false);
     hostLink.setDistanceMM(p.getUInt("distance-mm",5000));
     String title=p.getString("title",displayTitle);if(title.length()>=1&&title.length()<=24)title.toCharArray(displayTitle,sizeof(displayTitle));
@@ -299,14 +311,16 @@ void uiDraw() {
       int i=y*240+x;if(edgeMask[i])pixels[i]=greenPalette[edgeMask[i]][bayer[(y%4)*4+x%4]];
     }
   }
-  uint16_t batteryColour=batteryLevel<0?UI_MUTED:batteryLevel<=10?0xf800:batteryLevel<=20?UI_GOLD:UI_MUTED;
-  canvas.drawRoundRect(89,10,16,8,2,batteryColour);
-  canvas.fillRect(105,12,2,4,batteryColour);
-  if(batteryLevel>0)canvas.fillRect(91,12,max(1,12*batteryLevel/100),4,batteryColour);
-  char batteryText[12];
-  if(batteryLevel<0)snprintf(batteryText,sizeof(batteryText),"--%%");
-  else snprintf(batteryText,sizeof(batteryText),"~%d%%",batteryLevel);
-  uiSmall(batteryText,125,10,batteryColour);
+  bool usbPower=batteryPowerSource==1;
+  workoutUiActive=batteryWorkoutPresent(now,hostLink.ride().data().revolutions,lastUiPulse,hostLink.watchStreaming(),demoMode);
+  batteryPanelOpen=batteryScreenPolicy.update(usbPower,workoutUiActive);
+  uint16_t batteryColour=usbPower?UI_CYAN:batteryLevel<0?UI_MUTED:batteryLevel<=10?0xf800:batteryLevel<=20?UI_GOLD:UI_MUTED;
+  int batteryX=usbPower?77:89;
+  canvas.drawRoundRect(batteryX,10,16,8,2,batteryColour);
+  canvas.fillRect(batteryX+16,12,2,4,batteryColour);
+  if(batteryLevel>0)canvas.fillRect(batteryX+2,12,max(1,12*batteryLevel/100),4,batteryColour);
+  char batteryText[20];formatBatteryBadge(batteryText,sizeof(batteryText),batteryLevel,usbPower);
+  uiSmall(batteryText,usbPower?130:125,10,batteryColour);
   uiSmall(displayTitle,120,26,UI_MUTED);
   canvas.fillCircle(87,46,3,demoMode?UI_GOLD:(healthy?UI_GREEN:0xf800));
   uiSmall(demoMode?"DEMO DATA":(healthy?"RECORDING":"LOG ERROR"),126,43,demoMode?UI_GOLD:(healthy?UI_GREEN:0xf800));
@@ -318,11 +332,11 @@ void uiDraw() {
   const char* speedLabel=imperialUnits?"MPH":"KM/H";const char* distanceLabel=imperialUnits?"MI":"KM";
   char number[32];
   if(ridePage==0){
-    char secondary[32];if(mainMetric==1)snprintf(secondary,sizeof(secondary),"%d WATTS",watts);else if(mainMetric==2)snprintf(secondary,sizeof(secondary),"%d W   %.0f RPM",watts,rpm);else snprintf(secondary,sizeof(secondary),"%.0f RPM",rpm);
+    char secondary[32];if(mainMetric==1)snprintf(secondary,sizeof(secondary),"%d WATTS",watts);else if(mainMetric>=2)snprintf(secondary,sizeof(secondary),"%d W   %.0f RPM",watts,rpm);else snprintf(secondary,sizeof(secondary),"%.0f RPM",rpm);
     uiSmall(secondary,120,64,UI_CYAN);
-    if(mainMetric==1)snprintf(number,sizeof(number),"%.0f",rpm);else if(mainMetric==2)snprintf(number,sizeof(number),"%.2f",totals.metres*distanceUnit);else snprintf(number,sizeof(number),"%d",watts);
+    if(mainMetric==1)snprintf(number,sizeof(number),"%.0f",rpm);else if(mainMetric==2)snprintf(number,sizeof(number),"%.2f",totals.metres*distanceUnit);else if(mainMetric==3)formatRideTime(number,sizeof(number),totals.elapsedUs);else snprintf(number,sizeof(number),"%d",watts);
     uiText(number,120,111,&FreeSansBold24pt7b,UI_WHITE);
-    uiSmall(mainMetric==1?"RPM":mainMetric==2?(imperialUnits?"TOTAL MI":"TOTAL KM"):"WATTS",120,118,UI_WHITE);
+    uiSmall(mainMetric==1?"RPM":mainMetric==2?(imperialUnits?"TOTAL MI":"TOTAL KM"):mainMetric==3?"RIDE TIME":"WATTS",120,118,UI_WHITE);
     snprintf(number,sizeof(number),"%.1f %s   %.3f %s",speed*speedUnit,speedLabel,totals.metres*distanceUnit,distanceLabel);
     uiSmall(number,120,133,UI_CYAN);
   }else{
@@ -359,7 +373,7 @@ void uiDraw() {
   }
   snprintf(number,sizeof(number),"%d",resistance);
   uiText(number,120,187,&FreeSansBold18pt7b,UI_GOLD);
-  uiSmall("SPEED / DIST / WATTS",120,207,UI_MUTED);
+  uiSmall(imperialUnits?"WATTS / RPM / MI / TIME":"WATTS / RPM / KM / TIME",120,207,UI_MUTED);
   const char* pages[]={"LIVE  >","RIDE  >","AVERAGES  >","PEAKS  >"};uiSmall(pages[ridePage],120,221,UI_CYAN);
   if(ridePage==0&&!demoMode&&milestoneAt&&now-milestoneAt<1400) {
     canvas.fillRoundRect(29,76,182,55,12,0x1146);
@@ -372,6 +386,20 @@ void uiDraw() {
     uiSmall(hint,120,180,UI_WHITE);
     canvas.drawFastHLine(62,192,116,0x21a6);
     canvas.drawFastHLine(62,192,116*screenBrightness/100,UI_WHITE);
+  }
+  if(batteryPanelOpen){
+    canvas.fillCircle(120,120,119,UI_BG);
+    uiSmall("BATTERY",120,38,UI_MUTED);
+    uiSmall(usbPower?"USB POWER":"BATTERY POWER",120,59,usbPower?UI_CYAN:UI_MUTED);
+    char percent[16];formatBatteryBadge(percent,sizeof(percent),batteryLevel,false);
+    uiText(percent,120,118,&FreeSansBold24pt7b,UI_WHITE);
+    char volts[24];snprintf(volts,sizeof(volts),"%.2f V",batteryMillivolts/1000.0f);
+    uiSmall(batteryLevel>=0?volts:"READING UNAVAILABLE",120,137,UI_MUTED);
+    canvas.fillRoundRect(44,160,152,36,8,batteryManualUsb()?0x1146:0x08a3);
+    canvas.drawRoundRect(44,160,152,36,8,UI_CYAN);
+    uiSmall(batteryManualUsb()?"WALL CHARGER: ON":"WALL CHARGER: OFF",120,174,UI_CYAN);
+    uiSmall(usbPower?"STAYS AWAKE ON USB":"AUTO SLEEP AFTER 30 MIN",120,204,UI_MUTED);
+    uiSmall("TAP TO CLOSE",120,220,UI_MUTED);
   }
   if(hostLink.pairingVisible()) {
     canvas.fillCircle(120,120,119,0x0822);

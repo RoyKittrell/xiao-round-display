@@ -20,6 +20,7 @@ struct Preferences {
 int main(){
  toggleMetric();assert(mainMetric==1&&savedMetric==1);
  toggleMetric();assert(mainMetric==2&&savedMetric==2);
+ toggleMetric();assert(mainMetric==3&&savedMetric==3);
  toggleMetric();assert(mainMetric==0&&savedMetric==0);
  assert(setDisplayTitleHex("42696b65204c6162"));assert(savedTitle=="Bike Lab"&&!strcmp(displayTitle,"Bike Lab"));
  assert(!setDisplayTitleHex("0A"));assert(!setDisplayTitleHex("GG"));assert(!setDisplayTitleHex("2020"));

@@ -80,7 +80,7 @@ to establish cadence after boot/calibration.
 
 ## Controls and connections
 
-Tap the large number to cycle Watts, RPM and Total Km (Total Mi in imperial units).
+Tap the large number to cycle Watts, RPM, Total Km (Total Mi in imperial units) and elapsed ride time (hh:mm).
 The selection persists. Every startup resets distance, time, work, averages and
 peaks; stopping pedalling retains the current ride. Reset-button and OTA restarts
 also start fresh. Settings/calibration and raw pedal logs are retained.
@@ -121,7 +121,8 @@ cannot always be distinguished from a real voltage, so enable the switch.
 After 30 minutes without a debounced physical pedal-switch change, Gym XIAO
 flushes its logs, retains Bluetooth sensor continuity in RTC memory, blanks/sleeps the LCD,
 turns off the backlight and radios, and enters ESP32 deep sleep. Demo Mode stays
-awake for desk use. OTA transfers reserve the device against sleep.
+awake for desk use. Detected/declared USB power and the active Watch recovery
+window also defer automatic sleep. OTA transfers reserve the device against sleep.
 
 Movement changes D2/GPIO3 and wakes it. The wake level is selected opposite the
 stationary switch state, so a pedal parked over the magnet cannot cause a wake
@@ -203,6 +204,72 @@ python3 tools/export_battery_log.py \
 The exporter saves both CSVs and `battery-report.json`. It checks for rotation
 mid-export and does not change source/full-charge state or wake a sleeping unit.
 
+## Watch reconnection watchdog (Gym firmware r29)
+
+After a Bluetooth disconnect, a non-blocking main-loop watchdog immediately
+restarts connectable advertising if it is inactive, then checks once a second
+for 15 minutes. It retries a failed advertising start without rebooting the
+controller, invalidating GATT or clearing bonds. Healthy advertising and active
+connections are left alone. A successful connection ends the recovery window.
+The normal 30-minute inactivity sleep is deferred while that window is active;
+ride totals and sensor counters continue unchanged. After the window expires,
+ordinary advertising remains available with a 30-second health check.
+
+The Watch is the BLE central and decides when to connect/subscribe. This cannot
+force a reconnection, pause its Workout app or backfill live cadence/power samples
+missed while disconnected. BLE diagnostics include remaining retry seconds,
+advertising activity, restart attempts and failed attempts. The physical recovery
+test is separate from host tests; do not install during an active workout.
+
+## Main ride time metric (Gym firmware r30)
+
+The large number now cycles Watts → RPM → Total Km/Mi → Ride Time → Watts.
+Ride Time uses elapsed ride time from the first pedal event, formatted `hh:mm`
+(e.g. `00:45` or `03:24`); short breaks are included. It does not wrap at 24 hours.
+The fourth selection persists like the existing metrics. Display-only Demo Mode
+uses its separate simulated ride clock. Speed and distance remain on the small
+summary row. The existing ride reset rules are unchanged. This build includes
+the r29 reconnect watchdog; install only after the current workout has finished.
+
+## USB/battery panel and charging availability (Gym firmware r31)
+
+A cyan `USB` suffix appears beside the approximate battery percentage when a
+live laptop USB host is detected or external USB power is explicitly declared.
+Tap the top battery badge to open a panel showing approximate percentage, battery
+voltage and power source. Tap elsewhere to close. It does not report charger
+current, charging completion, or an electrically measured charging state.
+
+For a wall charger or power bank, tap `WALL CHARGER: ON` in that panel. This uses
+the saved USB source override and prevents automatic inactivity sleep, keeping
+Wi-Fi/Bluetooth and OTA available. Tap the button again after unplugging to return
+to AUTO and normal battery sleep. This setting persists through restarts; leaving
+it enabled after unplugging prevents sleep and misclassifies runtime logs.
+
+A live laptop USB host also prevents automatic sleep immediately, before source
+debounce completes. USB without host data (including wall chargers and some
+suspended laptops) cannot be detected automatically. Connecting such a charger to
+an already deeply sleeping unit does not wake it: move the pedals or press Reset,
+then select wall-charger mode. Fully automatic charger attachment/removal and
+wake detection require an additional hardware signal; no such wire was added.
+The diagnostic `SLEEP NOW` command still explicitly overrides normal idle policy.
+`BATTERY PANEL` opens the panel through the authenticated control channel.
+
+## Automatic charging screen (Gym firmware r32)
+
+When the power source is USB and no workout is inferred, the large battery panel
+appears automatically. Watch measurement subscriptions, Demo Mode, or real ride
+turns within the last 30 minutes select the workout dashboard instead. Thus short
+pedalling breaks or Bluetooth dropouts do not replace the ride display. A new
+workout closes any previously open battery panel. The USB badge and percentage
+remain visible on the dashboard. The Watch does not send explicit workout start/
+end messages, so this is an activity heuristic, not synchronized workout state.
+
+Tapping elsewhere explicitly dismisses the large battery panel until the power
+or inferred-workout state changes; tapping the battery badge can still open it
+manually for inspection or the wall-charger toggle. Battery state/keep-awake
+rules are unchanged, including the manual source declaration for wall chargers.
+No ride counters or charge-history fields are changed by display switching.
+
 ## Validation limits
 
 On the originating S3 installation, a counted ten-turn test yielded ten accepted
@@ -236,3 +303,23 @@ persistence-compatible history state and bounded Wi-Fi export/rotation handling.
 No full battery discharge, long-duration sleep drain or active-workout Watch
 reconnection after deep sleep has been measured. Runtime projections remain
 voltage-based approximations; the charger LED, not the percentage, confirms full.
+
+### Reconnection and battery-screen validation
+
+The originating r30 S3 remained connected through a three-minute stationary
+break, and subsequent Watch/display distance increments agreed within rounding.
+A deliberate Watch Bluetooth-off test triggered one successful advertising
+restart; the Watch reconnected automatically when Bluetooth was enabled again,
+with both sensor subscriptions active and local ride totals preserved. Distance
+ridden while disconnected was not recovered in the Watch workout. CSC transmits
+cumulative virtual-wheel counts, not a command to overwrite Apple's workout total;
+matching increments with a fixed gap do not call for wheel-size recalibration.
+This test does not guarantee that every future Watch disconnect will recover.
+
+The r31 battery panel was physically confirmed. The installed r32 build reported
+USB power, an automatically visible battery panel, no active workout indication,
+and healthy display/storage/radio status. Workout/idle display transitions, manual
+overrides, pause-window boundaries and formatting are covered by host tests.
+Full charging state, wall-charger removal and an explicit Watch workout-end
+signal are not exposed by this hardware/protocol. No new battery-capacity or
+long-duration sleep-current measurement is claimed.

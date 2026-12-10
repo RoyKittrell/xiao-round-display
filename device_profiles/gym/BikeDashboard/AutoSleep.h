@@ -29,7 +29,7 @@ void restoreSleepingRide(){
 void sleepStatus(){hostLink.printf("SLEEP idle_limit_s=1800 idle_s=%lu restored=%d ride_reset_on_wake=1 wake=pedal_change\n",(unsigned long)(uint32_t(millis()-lastPedalActivity)/1000),sleepRestored);}
 void autoSleepService(){
   bool requested=sleepTestAt&&int32_t(millis()-sleepTestAt)>=0;
-  if(WifiOta::active()||(!requested&&!sleepDue(millis(),lastPedalActivity,demoMode,false)))return;
+  if(WifiOta::active()||(!requested&&(usbKeepsAwake(HWCDC::isPlugged(),batteryPowerSource)||hostLink.watchReconnectActive()||!sleepDue(millis(),lastPedalActivity,demoMode,false))))return;
   if(!WifiOta::reserveSleep())return;
   // Freeze acquisition, then refuse to sleep over an event awaiting processing.
   if(sensorTaskHandle)vTaskSuspend(sensorTaskHandle);

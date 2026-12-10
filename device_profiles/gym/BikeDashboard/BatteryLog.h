@@ -110,3 +110,7 @@ void batteryMarkFull(){
  batteryLogService();batteryHistory.markFull(batteryPowerSource);
  batteryLogEvent("USER_FULL");batteryLogSave();batteryHistoryStatus();
 }
+
+// Explicit wall-charger declaration: a charge-only USB source has no SOF signal.
+bool batteryManualUsb(){return batteryHistory.sourceOverride==1;}
+void batteryToggleManualUsb(){batterySourceSet(batteryManualUsb()?0:1);}

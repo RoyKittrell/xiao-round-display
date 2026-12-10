@@ -32,6 +32,7 @@ public:
  volatile uint16_t connection=0xffff;
  volatile int securityStatus=-1;
  volatile uint32_t connects=0,disconnects=0;
+ std::atomic<bool> reconnectPending{false};
 '''+callbacks+r'''
 };
 HostLink* HostLink::instance=nullptr;
@@ -49,7 +50,7 @@ int main(){
  // An unrelated disconnect cannot discard the active peer's request.
  link->onDisconnect(&server,&other);assert(h.controlPending&&h.connected);
  link->onDisconnect(&server,&watch);
- assert(!h.connected&&!h.subscribed&&!h.powerSubscribed&&h.connection==0xffff&&advertised==1);
+ assert(!h.connected&&!h.subscribed&&!h.powerSubscribed&&h.connection==0xffff&&advertised==0&&h.reconnectPending);
  assert(!h.controlSubscribed&&!h.controlBusy&&!h.controlPending);
  link->onConnect(&server,&watch);security->onAuthenticationComplete(&watch,0);
  assert(h.connects==2&&h.disconnects==1&&changed==0);

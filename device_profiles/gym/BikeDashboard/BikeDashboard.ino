@@ -79,7 +79,7 @@ void record(const char *event, uint32_t timestamp, int level, uint32_t interval)
 }
 
 void status() {
-  hostLink.printf("STATUS firmware=bike-dashboard-r28 chip=%012llx pin=D2/GPIO3 level=%d closures=%lu transitions=%lu storage=%s full=%d bytes=%u debounce_us=%lu led_on=%d led_mode=%s wifi_supported=1 ble_supported=1 ble_ready=%d watch_csc=1 watch_power=1 gym_title=1 free_heap=%u max_alloc=%u\n",
+  hostLink.printf("STATUS firmware=bike-dashboard-r32 chip=%012llx pin=D2/GPIO3 level=%d closures=%lu transitions=%lu storage=%s full=%d bytes=%u debounce_us=%lu led_on=%d led_mode=%s wifi_supported=1 ble_supported=1 ble_ready=%d watch_csc=1 watch_power=1 gym_title=1 free_heap=%u max_alloc=%u\n",
     ESP.getEfuseMac(), digitalRead(SENSOR_PIN), (unsigned long)closures,
     (unsigned long)transitions, storageOK ? "OK" : "ERROR", logFull,
     storageOK ? (unsigned)logFile.size() : 0, (unsigned long)DEBOUNCE_US,
@@ -94,6 +94,7 @@ void handleCommand() {
   if (command == "DEMO ON") {setDemo(true);hostLink.println("DEMO ON: simulated display data only");}
   else if(command == "DEMO OFF") {setDemo(false);hostLink.println("DEMO OFF: live sensor display");}
   else if(command=="BATTERY STATS"){batteryHistoryStatus();}
+  else if(command=="BATTERY PANEL"){batteryScreenPolicy.open();batteryPanelOpen=true;hostLink.println("BATTERY PANEL open=1");}
   else if(command=="BATTERY FULL"){batteryMarkFull();}
   else if(command=="BATTERY SOURCE AUTO"){batterySourceSet(0);}
   else if(command=="BATTERY SOURCE USB"){batterySourceSet(1);}
@@ -133,8 +134,8 @@ void handleCommand() {
     hostLink.printf("EDGE green_gradient strength=%u\n",edgeStrength);
     hostLink.printf("GLOW peak=%d centre=%d high_floor=%d\n",glowBrightness,glowCentre,glowHighFloor);
     hostLink.printf("BRIGHTNESS level=%d\n",screenBrightness);
-    hostLink.printf("UI ready=%d fps=%.1f resistance=%d touch_ok=%d touch_reads=%lu touch_errors=%lu touch_x=%d touch_y=%d sensor_task=%d drops=%lu\n",
-      displayReady,uiFps,resistance,touchOK,(unsigned long)touchReads,(unsigned long)touchFailures,touchX,touchY,sensorTaskOK,(unsigned long)queueDrops);
+    hostLink.printf("UI ready=%d fps=%.1f resistance=%d touch_ok=%d touch_reads=%lu touch_errors=%lu touch_x=%d touch_y=%d sensor_task=%d drops=%lu battery_panel=%d workout_ui=%d\n",
+      displayReady,uiFps,resistance,touchOK,(unsigned long)touchReads,(unsigned long)touchFailures,touchX,touchY,sensorTaskOK,(unsigned long)queueDrops,batteryPanelOpen,workoutUiActive);
   }
   else if(command == "SCREEN") {
     if(!hostLink.isUSBResponse()){hostLink.println("ERROR SCREEN requires USB");command="";return;}
