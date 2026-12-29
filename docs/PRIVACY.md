@@ -13,6 +13,8 @@ Local state is in `~/Library/Application Support/XIAO Display Helper/`:
 | display-profiles.json | Named settings snapshots |
 | device-catalog.json, device-connections.json, device-names.json | Remembered boards, per-device connection choices and local aliases |
 | devices/ | Per-device preferences, telemetry, operational logs and private firmware recovery copies |
+| menu-visibility.json | Local status-icon flags and display/window geometry; no screenshot |
+| source-policy.json (per device) | Local restriction of globally opted-in feeds |
 | orientation-settings.json, orientation-status.json | Per-device rotation preference and acknowledgement |
 | firmware-maintenance.json, device-profile.json | Local update coordination and verification state |
 | gym-actions.json, gym-status.json | Targeted Gym settings requests and acknowledged values |

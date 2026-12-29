@@ -276,3 +276,48 @@ but the helper remains disconnected, unplug the display's USB cable for five
 seconds and reconnect it with the display switch ON. Its existing device worker
 will retry automatically; there is no need to reinstall firmware or erase saved
 settings. A data-capable cable is required.
+
+## 13. Login startup, missing icon and remembered menus
+
+Helper2.17.6 registers its named LaunchAgent in the interactive macOS login
+session. Install using the documented virtual environment, then use
+`python companion/service/manage.py start` to enable/start an existing
+installation. `status` reports whether that login job is running.
+
+Opening **XIAO Display Helper.app** again reveals its controls, even if the menu
+bar icon is obscured. The helper recreates its status item after wake/display
+changes and periodically restores its visibility flag. Recreation waits until
+an open menu closes. Menu bar crowding can still obscure an icon; software
+visibility is not a guarantee that macOS has room to show it.
+
+Scenes and Profiles remain available for a remembered Desktop device while USB
+is retrying. The status distinguishes a present USB board from a responding
+display. Saved settings can queue, but firmware/rotation and other hardware
+capabilities still depend on the positively identified current connection.
+A new, unidentified board does not inherit another device's controls.
+
+The local `menu-visibility.json` records visibility flags and screen/window
+geometry to help diagnose a recurrence. It contains no screenshot and is never
+uploaded automatically. Do not commit or share it without reviewing it.
+
+## 14. Restrict feeds for an individual display
+
+Global settings start with every feed disabled. After the owner explicitly
+enables sources, an optional `source-policy.json` inside that display's local
+`devices/<encoded-device-id>/` folder can narrow the allowed set. Use the exact
+remembered device ID; a setup LLM can resolve its folder through
+`multi_device.device_root`. For example, this policy permits only an already
+enabled public Sun feed:
+
+```json
+{"enabled_sources": ["sun"]}
+```
+
+An empty list disables every feed for that display. The policy cannot enable a
+source absent from the owner's global opt-ins, and it never affects peers.
+Restart the helper after changing the policy. Keep policies out of the repository.
+
+This controls future delivery; it does not erase cached device data, remove
+firmware scenes or clear Wi-Fi/Bluetooth credentials. Preparing hardware for a
+new owner requires a separately authorized, positively identified device reset
+and verification. Keep each new owner's credentials/configuration local.

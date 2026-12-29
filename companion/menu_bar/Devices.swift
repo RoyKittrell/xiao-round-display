@@ -14,6 +14,13 @@ extension AppDelegate {
         if deviceCatalog[selectedDeviceId]?["usb_present"] as? Bool == false{return deviceCatalog[selectedDeviceId]?["role"] as? String ?? "unknown"}
         return "unknown"
     }
+    // Saved menus remain usable during a transport failure. Live hardware
+    // capabilities still come only from the positively identified connection.
+    var menuRole:String {
+        if ["desktop","gym"].contains(selectedRole){return selectedRole}
+        let remembered=deviceCatalog[selectedDeviceId]?["role"] as? String ?? "unknown"
+        return ["desktop","gym"].contains(remembered) ? remembered:"unknown"
+    }
     var deviceCatalog:[String:[String:Any]]{catalogState["devices"] as? [String:[String:Any]] ?? [:]}
     var deviceNames:[String:String]{namesState["names"] as? [String:String] ?? [:]}
     func nameForDevice(_ id:String)->String {

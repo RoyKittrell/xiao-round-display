@@ -195,7 +195,7 @@ def main():
                         if profile.get('role')=='desktop' and not sources_started:
                             from multi_device import prepare_preferences
                             prepare_preferences(ROOT,binding.id,'desktop')
-                            registry=Registry(build_sources(ROOT));registry.start();sources_started=True
+                            registry=Registry(build_sources(ROOT,workroot));registry.start();sources_started=True
                             control=Control(workroot);dispatcher.registry=registry;dispatcher.control=control
                         connected=True;dispatcher.orientation.reconnect()
                         if control:control.reconnect()

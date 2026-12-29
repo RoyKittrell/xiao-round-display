@@ -91,6 +91,8 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
     var healthURL:URL{deviceDataRoot.appendingPathComponent("helper-status.json")}
     var item:NSStatusItem!,menu=NSMenu(),child:Process?,timer:Timer?
     var prefs=Preferences(),scenes:[Scene]=[],device:[String:Any]=[:],health:[String:Any]=[:]
+    var statusObservers:[NSObjectProtocol]=[],statusRecoveryPending=false,lastStatusAudit=Date.distantPast
+    var reopeningControls=false
     var quitting=false,sliderBox:SliderBox?
     var signalSources:[DispatchSourceSignal]=[]
     var pendingBrightnessRevision:UInt32?,pendingBrightnessValue:Int?,pendingBrightnessProfile:String?
@@ -148,16 +150,71 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
         do{profileStore=try ProfileStore(url:dataRoot.appendingPathComponent("display-profiles.json"))}
         catch{showError("Could not load profiles. Your saved file has been left untouched. \(error.localizedDescription)")}
         connectionSettings=object(connectionURL) as? [String:String] ?? ["mode":"usb"];loadDeviceState()
-        load();item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-        if let button=item.button {
-            button.image=NSImage(systemSymbolName:"circle.dotted.circle",accessibilityDescription:"XIAO display controls")
-            button.image?.isTemplate=true;button.toolTip="XIAO Round Display"
-        }
-        menu.autoenablesItems=false;menu.delegate=self;item.menu=menu
+        load();installStatusItem()
+        installStatusRecovery()
         startWorker()
         timer=Timer(timeInterval:0.5,repeats:true){[weak self] _ in self?.pollState()}
         RunLoop.main.add(timer!,forMode:.common)
         rebuild()
+    }
+    func installStatusItem(){
+        if let old=item{NSStatusBar.system.removeStatusItem(old)}
+        item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        item.autosaveName="XIAODisplayControls";item.behavior=[];item.isVisible=true
+        if let button=item.button {
+            button.image=NSImage(systemSymbolName:"circle.dotted.circle",accessibilityDescription:"XIAO display controls")
+            button.image?.isTemplate=true;button.toolTip="XIAO Round Display"
+            if button.image==nil{button.title="X"}
+        }
+        menu.autoenablesItems=false;menu.delegate=self;item.menu=menu
+    }
+    func repairStatusItem(_ reason:String,recreate:Bool=false){
+        guard !quitting else{return}
+        if recreate && menuIsOpen{statusRecoveryPending=true;return}
+        let missing=item==nil
+        if recreate || missing{installStatusItem()}
+        else{item.isVisible=true}
+        auditStatusItem(reason)
+    }
+    func installStatusRecovery(){
+        guard statusObservers.isEmpty else{return}
+        let recover:(Notification)->Void = {[weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline:.now()+1){[weak self] in self?.repairStatusItem("display-or-wake",recreate:true)}
+        }
+        for name in [NSWorkspace.didWakeNotification,NSWorkspace.screensDidWakeNotification]{
+            statusObservers.append(NSWorkspace.shared.notificationCenter.addObserver(forName:name,object:nil,queue:.main,using:recover))
+        }
+        statusObservers.append(NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main,using:recover))
+    }
+    func auditStatusItem(_ reason:String){
+        lastStatusAudit=Date()
+        func rect(_ r:NSRect)->[Double]{[r.origin.x,r.origin.y,r.size.width,r.size.height]}
+        let frame=item?.button?.window?.frame ?? .zero
+        let screens=NSScreen.screens.map{screen -> [String:Any] in
+            var v:[String:Any]=["frame":rect(screen.frame),"visible_frame":rect(screen.visibleFrame)]
+            if #available(macOS 12.0,*){v["menu_left"]=rect(screen.auxiliaryTopLeftArea ?? .zero);v["menu_right"]=rect(screen.auxiliaryTopRightArea ?? .zero)}
+            return v
+        }
+        let value:[String:Any]=["updated_at":Date().timeIntervalSince1970,"reason":reason,"item_visible":item?.isVisible ?? false,"window_visible":item?.button?.window?.isVisible ?? false,"window_frame":rect(frame),"screens":screens]
+        stateQueue.async{
+            let url=dataRoot.appendingPathComponent("menu-visibility.json")
+            if let data=try? JSONSerialization.data(withJSONObject:value,options:.prettyPrinted){try? data.write(to:url,options:.atomic)}
+        }
+    }
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
+        // A menu-only app has no window to reveal. Opening it explicitly must
+        // show its controls, including when the menu bar has hidden the icon.
+        guard item != nil,!quitting else{return false}
+        repairStatusItem("explicit-open",recreate:true)
+        guard !menuIsOpen else{return true}
+        reopeningControls=true
+        DispatchQueue.main.async{[weak self] in
+            guard let self=self,!self.quitting else{return}
+            NSApp.activate(ignoringOtherApps:true)
+            self.prepareMenuIfNeeded()
+            self.menu.popUp(positioning:nil,at:NSEvent.mouseLocation,in:nil)
+        }
+        return true
     }
     func startWorker(){
         let python=Bundle.main.object(forInfoDictionaryKey:"XIAOPythonPath") as? String ?? ""
@@ -216,6 +273,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
         }
     }
     func pollState(){
+        if !quitting && Date().timeIntervalSince(lastStatusAudit)>60{repairStatusItem("periodic-check")}
         guard !stateReadPending,!quitting else{return};stateReadPending=true
         let revisionWhenRequested=prefs.revision,deviceWhenRequested=selectedDeviceId,epochWhenRequested=selectionEpoch
         let prefsPath=prefsURL,statusPath=statusURL,healthPath=healthURL,gymPath=deviceDataRoot.appendingPathComponent("gym-status.json"),orientationPath=deviceDataRoot.appendingPathComponent("orientation-status.json")
@@ -262,6 +320,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
     }
     func prepareMenuIfNeeded(){if !menuIsOpen && menuSignature != lastMenuSignature{rebuild()}}
     func menuWillOpen(_ menu:NSMenu){
+        if reopeningControls{reopeningControls=false;print("XIAO controls menu opened on app reopen; scenes=\(menu.items.contains{$0.title=="Scenes"}) profiles=\(menu.items.contains{$0.title=="Profiles"}) saved_profiles=\(profileStore?.library.profiles.count ?? 0)");fflush(stdout)}
         guard menu === self.menu else{return}
         menuIsOpen=true
         if menuActivity==nil {
@@ -277,6 +336,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
     func menuDidClose(_ menu:NSMenu){
         guard menu === self.menu else{return}
         menuIsOpen=false;endMenuActivity()
+        if statusRecoveryPending{statusRecoveryPending=false;DispatchQueue.main.async{[weak self] in self?.repairStatusItem("deferred-display-recovery",recreate:true)}}
         DispatchQueue.main.async{[weak self] in self?.prepareMenuIfNeeded()}
     }
     @discardableResult func add(_ title:String,to target:NSMenu?=nil,action:Selector?=nil,tag:Int=0,checked:Bool=false,enabled:Bool=true)->NSMenuItem{
@@ -285,15 +345,16 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
     func submenu(_ title:String)->NSMenu{let m=NSMenu();m.autoenablesItems=false;add(title).submenu=m;return m}
     func rebuild(){
         menu.removeAllItems();addDevicePicker();addFirmwareMenu();addOrientationMenu()
-        if selectedRole=="gym"{addGymMenus();lastMenuSignature=menuSignature;return}
-        if selectedRole != "desktop" {
+        if menuRole=="gym"{addGymMenus();lastMenuSignature=menuSignature;return}
+        if menuRole != "desktop" {
             add(connected ? "Identifying device…":"Selected device disconnected",enabled:false)
             add("Choose USB Device…",action:#selector(findUSBDisplay(_:)))
             menu.addItem(.separator());add("Quit Helper",action:#selector(quitHelper(_:)));lastMenuSignature=menuSignature;return
         }
-        add(hardware["model"] as? String ?? "Identifying XIAO…",enabled:false)
+        add((connected ? hardware["model"] as? String:nil) ?? deviceCatalog[selectedDeviceId]?["model"] as? String ?? "Desktop XIAO",enabled:false)
         let current=scenes.first{$0.id==currentScene}?.name ?? "Ready"
-        add(connected ? "Connected via \(health["transport"] as? String == "wifi" ? "Wi-Fi":health["transport"] as? String == "bluetooth" ? "Bluetooth":"USB") · \(current)":"Display disconnected · changes will queue",enabled:false)
+        let waiting=deviceCatalog[selectedDeviceId]?["usb_present"] as? Bool == true ? "USB present · waiting for display; settings will queue":"Display disconnected · changes will queue"
+        add(connected ? "Connected via \(health["transport"] as? String == "wifi" ? "Wi-Fi":health["transport"] as? String == "bluetooth" ? "Bluetooth":"USB") · \(current)":waiting,enabled:false)
         if hardware["firmware_update_recommended"] as? Bool == true{add("Older firmware · update for Weather & face filters",enabled:false)}
         if connected,(device["revision"] as? UInt32 ?? 0) != prefs.revision{add("Applying settings…",enabled:false)}
         if device["error"] is String{add("Waiting for display controls",enabled:false)}
@@ -603,7 +664,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
 }
 @main struct HelperMain {
     static func main(){
-        if CommandLine.arguments.contains("--version"){print("XIAO Display Helper 2.15.1");return}
+        if CommandLine.arguments.contains("--version"){print("XIAO Display Helper 2.17.6");return}
         let app=NSApplication.shared
         let delegate=AppDelegate();app.delegate=delegate;withExtendedLifetime(delegate){app.run()}
     }

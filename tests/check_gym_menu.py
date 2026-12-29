@@ -126,6 +126,26 @@ harness=r'''
   // A stale prior-device snapshot cannot restore wrong connected menus.
   delegate.health=["selected_id":desk,"selection":"old","display_connected":true,"updated_at":Date().timeIntervalSince1970,"hardware":["role":"desktop"]]
   assert(!delegate.connected && delegate.hardware.isEmpty && delegate.selectedRole=="unknown")
+  // A remembered Desktop keeps Scenes and saved Profiles visible while the
+  // USB transport cannot identify it. This never invents live capabilities.
+  let reconnecting=AppDelegate()
+  reconnecting.connectionSettings=["device_id":desk,"usb_serial":"aabbccddeeff","mode":"usb","selection_epoch":"retry"]
+  reconnecting.catalogState=["devices":[desk:["role":"desktop","model":"XIAO ESP32-S3","usb_present":true,"online":false]]]
+  reconnecting.health=["selected_id":desk,"selection":"retry","display_connected":false,"updated_at":Date().timeIntervalSince1970,"hardware":["role":"unknown","identified":false]]
+  reconnecting.scenes=[Scene(id:2,name:"Clocks"),Scene(id:3,name:"Analemma")]
+  reconnecting.profileStore=try ProfileStore(url:dataRoot.appendingPathComponent("reconnect-profiles.json"))
+  try reconnecting.profileStore!.save(name:"Work",settings:ProfileSettings(Preferences(),currentScene:2))
+  reconnecting.rebuild()
+  assert(reconnecting.selectedRole=="unknown" && reconnecting.menuRole=="desktop" && !reconnecting.connected)
+  assert(reconnecting.menu.items.contains{$0.title=="Scenes"})
+  assert(reconnecting.menu.items.first{$0.title=="Profiles"}!.submenu!.items.contains{$0.title=="Work"})
+  assert(!reconnecting.menu.items.contains{$0.title=="Firmware" || $0.title=="Screen Orientation"})
+  assert(reconnecting.menu.items.contains{$0.title.contains("waiting for display")})
+  reconnecting.connectionSettings=["device_id":"usb:000000000000","selection_epoch":"new","mode":"usb"]
+  reconnecting.rebuild();assert(reconnecting.menuRole=="unknown" && !reconnecting.menu.items.contains{$0.title=="Scenes"})
+  let visibility=AppDelegate();visibility.menuIsOpen=true
+  visibility.repairStatusItem("test-wake",recreate:true)
+  assert(visibility.statusRecoveryPending && visibility.item==nil)
   print("PASS native Gym menus: roles, limits, aliases, offline devices, ACK/edit race, cancelled selection, pairing restoration and stale-health isolation")
  }
 }

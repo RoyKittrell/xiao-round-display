@@ -83,3 +83,9 @@ battery-prev.csv
 battery-current.csv
 battery-previous.csv
 battery-report.json
+
+# Local menu visibility and per-device feed policy
+menu-visibility.json
+menu-visibility.tmp
+source-policy.json
+source-policy.tmp

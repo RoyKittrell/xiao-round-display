@@ -59,6 +59,19 @@ README.md, docs/SETUP.md, docs/PRIVACY.md and AGENTS.md before making changes.
   owner's actual checks. Final-package Bluetooth reconnect/permission testing
   and complete wireless Sun-image delivery are not yet verified.
 
+## Helper startup and recovery
+
+Use helper2.17.6 or newer. Reopening the installed app reveals its controls;
+`manage.py start` re-enables its existing GUI login job. Remembered scene/profile
+menus remain visible during connection retries, but cached menu layout never
+establishes live MCU identity or authorizes firmware/capability actions.
+
+A per-device `source-policy.json` may narrow globally opted-in sources. It cannot
+enable account/weather data that the owner has not enabled globally. Use an empty
+list for no feeds, and restart after editing. Do not copy another installation's
+policy, profiles or `menu-visibility.json`. Source restrictions alone do not erase
+existing device data or create a clean firmware handover; see SETUP.md.
+
 ## Keep the working shell honest
 
 Codex/printer cards start with no data. Do not publish captured readings, print

@@ -37,7 +37,7 @@ def configuration():
  return {'Label':LABEL,'ProgramArguments':[str(EXECUTABLE)],
          'AssociatedBundleIdentifiers':[LABEL],'Comment':NAME,
          'WorkingDirectory':str(DATA),'RunAtLoad':True,'KeepAlive':True,'ThrottleInterval':30,
-         'ProcessType':'Interactive','Umask':0o077,
+         'ProcessType':'Interactive','LimitLoadToSessionType':'Aqua','Umask':0o077,
          'EnvironmentVariables':{'PATH':'/usr/bin:/bin:/usr/sbin:/sbin','PYTHONUNBUFFERED':'1','PYTHONDONTWRITEBYTECODE':'1','XIAO_DISPLAY_DATA_DIR':str(DATA)},
          'StandardOutPath':str(LOGS/'updater.log'),'StandardErrorPath':str(LOGS/'updater-error.log')}
 
@@ -67,8 +67,8 @@ def prepare_runtime():
 def build(python_path=None):
  staged=Path(tempfile.mkdtemp(prefix='xiao-helper-build-',dir='/tmp'))/(NAME+'.app');contents=staged/'Contents';macos=contents/'MacOS';macos.mkdir(parents=True,exist_ok=True)
  info={'CFBundleName':NAME,'CFBundleDisplayName':NAME,'CFBundleIdentifier':LABEL,
-       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'33',
-       'CFBundleShortVersionString':'2.15.1','LSUIElement':True,
+       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'38',
+       'CFBundleShortVersionString':'2.17.6','LSUIElement':True,
        'XIAOPythonPath':str(python_path or Path(sys.executable).absolute()),
        'NSBluetoothAlwaysUsageDescription':'Connects to your XIAO Round Display to send scene controls and live information without USB.',
        'NSLocationUsageDescription':'Uses your location once to set the local weather forecast on your XIAO display. The saved location is reused without continuous tracking.',
@@ -145,6 +145,7 @@ def main():
   run('enable',f'{DOMAIN}/{LABEL}');bootstrap();print('Installed:',NAME,'at',APP)
  elif args.action=='status':run('print',f'{DOMAIN}/{LABEL}')
  elif args.action=='start':
+  run('enable',f'{DOMAIN}/{LABEL}')
   status=subprocess.run(['launchctl','print',f'{DOMAIN}/{LABEL}'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
   if status.returncode:
    if not TARGET.exists():raise SystemExit('Helper is not installed; run manage.py install first')

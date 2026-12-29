@@ -20,6 +20,29 @@ firmware image is published.
 - Existing public default/configuration, source opt-in, astronomy, renderer,
   transport, privacy and native menu checks remain part of the release suite.
 
+## Helper2.17.6 login, menus and icon recovery
+
+- The named GUI LaunchAgent retains RunAtLoad/KeepAlive, explicitly uses the Aqua
+  session, and `start` re-enables an already-loaded job. Native regression checks
+  preserve persistent checklists, independent settings and stale-target refusal.
+- Remembered Desktop menus retain Scenes and saved Profiles while a current
+  connection is unidentified. This is a menu-layout fallback only; it supplies
+  no live firmware capabilities. New unknown boards remain unknown.
+- Reopening the app reveals controls. Wake/display notifications recreate the
+  status item, deferring replacement during menu tracking. Periodic checks
+  restore the visibility flag. Offline coverage checks the deferred path; it
+  does not emulate macOS menu-bar crowding or guarantee every wake condition.
+- On the originating installation, the app and live display feeds remained
+  running during a missing-icon report. After the update, the owner confirmed
+  the icon was back. The exact original trigger was not captured; no broader
+  claim that all icon disappearances are eliminated is made.
+- Source-policy tests prove one board's allowlist only narrows global opt-ins,
+  cannot enable an account source, leaves peers unaffected and rejects malformed
+  policies before constructing fetch adapters. Fresh defaults remain blank.
+- Visibility diagnostics and per-device policy records are ignored and rejected
+  by the privacy audit, including the exact staged blobs. No captured records,
+  profiles, board identifiers or configured app bundles are distributed.
+
 ## Helper 2.15.1 USB recovery
 
 - USB output draining polls the driver queue with a finite timeout instead of

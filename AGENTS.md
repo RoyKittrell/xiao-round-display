@@ -49,3 +49,9 @@ Screen orientation is independent per device. Preserve capability gating,
 absolute idempotent requests, CRC checks and calibrated-touch transforms.
 Never replay relative quarter-turn actions on reconnect or silently reset
 calibration. Keep orientation-settings/status records out of Git.
+
+Remembered device purpose may retain offline menu layout, never live capabilities.
+Keep wake/icon recovery deferred while a menu is tracking, and perform diagnostic
+file writes off the UI thread. Source policies only narrow global explicit opt-ins;
+never turn a per-device allowlist into an authorization to fetch account data.
+Keep source-policy and menu-visibility records out of Git.
