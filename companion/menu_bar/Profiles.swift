@@ -76,7 +76,11 @@ struct ProfileSettings: Codable, Equatable {
         return result
     }
     func matches(_ current:ProfileSettings)->Bool {
-        (folder==nil ? (current.folder?.included.isEmpty ?? true) && current.folder?.active==nil:folder==current.folder) && enabledMask==current.enabledMask && includedClocks==current.includedClocks && carousel==current.carousel && intervalSeconds==current.intervalSeconds &&
+        let present=current.folder ?? FolderProfile(included:[:],options:[:],active:nil)
+        let sameFolder:Bool
+        if let saved=folder{sameFolder=saved.included.filter{$0.value}==present.included.filter{$0.value} && saved.options==present.options && (carousel || saved.active==present.active)}
+        else{sameFolder=present.included.filter{$0.value}.isEmpty && (carousel || present.active==nil)}
+        return sameFolder && enabledMask==current.enabledMask && includedClocks==current.includedClocks && carousel==current.carousel && intervalSeconds==current.intervalSeconds &&
         dayBrightness==current.dayBrightness && nightBrightness==current.nightBrightness &&
         appearance==current.appearance && power==current.power && (carousel || selectedScene==current.selectedScene)
     }

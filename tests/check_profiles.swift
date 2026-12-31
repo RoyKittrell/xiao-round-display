@@ -45,6 +45,8 @@ import Foundation
         var folder=snapshot
         folder.folder=FolderProfile(included:["soft_orbits":true],options:["soft_orbits":["speed":.integer(7),"palette":.text("Ice"),"trails":.bool(false)]],active:"soft_orbits")
         try folder.validate();assert(!snapshot.matches(folder))
+        var rotatedFolder=folder;rotatedFolder.folder!.active="another_scene";assert(folder.matches(rotatedFolder))
+        var heldFolder=folder;heldFolder.carousel=false;var rotatedHeld=heldFolder;rotatedHeld.folder!.active="another_scene";assert(!heldFolder.matches(rotatedHeld))
         let encoded=try JSONEncoder().encode(folder);let decoded=try JSONDecoder().decode(ProfileSettings.self,from:encoded);assert(decoded==folder)
         var badFolder=folder;badFolder.folder!.included=["../outside":true]
         do{try badFolder.validate();fatalError("Invalid folder ID accepted")}catch ProfileError.invalidSettings{}

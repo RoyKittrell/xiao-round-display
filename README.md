@@ -75,7 +75,7 @@ brightness and screen-power controls. **Screen Orientation → Rotate 90° Left 
 Right** turns the selected display and its touch coordinates, independently of
 other connected boards. Rotation needs matching updated firmware.
 Profiles contain settings, not credentials.
-Helper **2.20.0** restores its menu icon after wake/display changes and opens
+Helper **2.20.1** restores its menu icon after wake/display changes and opens
 controls when the app is reopened. Remembered devices retain their scene and
 profile menus during connection failures; live hardware actions still require
 positive identification. Per-device source restrictions can keep a gift/test
