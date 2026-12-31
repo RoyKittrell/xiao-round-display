@@ -111,20 +111,24 @@ class Dispatcher:
                 raise
     def images(self):
         if self.hardware.value.get("role")!="desktop":return
-        for state in self.registry.states:
+        def folder_active():
+            if not self.hardware.value.get('host_scenes',False):return False
+            try:return bool(json.loads((state_root()/'scene-plugin-settings.json').read_text()).get('active'))
+            except (OSError,ValueError):return False
+        for state in sorted(self.registry.states,key=lambda s:s.source.id!='scene_plugins'):
             data,version=state.read()
             if not state.source.transfer or data is None or version==state.last_sent_version:continue
-            if state.source.id=='scene_plugins':
-                if not self.hardware.value.get('host_scenes',False):continue
-                try:active=json.loads((state_root()/'scene-plugin-settings.json').read_text()).get('active')
-                except (OSError,ValueError):active=None
-                if not active:continue
+            if (state.source.id=='scene_plugins')!=folder_active():continue
             try:
                 def auxiliary(port):
+                    if state.source.id!='scene_plugins' and folder_active():raise InterruptedError('Folder scene selected')
                     check_owner();self.small(port);health(self.registry,self.device,self.hardware.value,self.binding)
                 with usb_lock():state.source.transfer(*data,self.device,on_progress=auxiliary)
                 state.last_sent_version=version
                 with state.lock:state.delivered_at=time.time();state.usb_error=None
+            except InterruptedError:
+                state.last_sent_version=-1
+                with state.lock:state.usb_error=None
             except Exception as error:
                 with state.lock:state.usb_error=type(error).__name__+': '+str(error)
                 # Back off image retries, while small packets keep flowing.
