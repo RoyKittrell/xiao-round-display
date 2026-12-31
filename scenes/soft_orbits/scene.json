@@ -1,0 +1,1 @@
+{"version":1,"id":"soft_orbits","name":"Soft Orbits","options":[{"id":"palette","label":"Palette","type":"choice","choices":["Gold","Ice","Coral"],"default":"Gold"},{"id":"speed","label":"Speed","type":"range","min":1,"max":10,"step":1,"default":3},{"id":"trails","label":"Orbit lines","type":"bool","default":true}]}

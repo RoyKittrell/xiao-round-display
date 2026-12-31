@@ -32,6 +32,7 @@
 #include "SceneControl.h"
 #include "GameOfLife.h"
 #include "CodexUsageRenderer.h"
+#include "HostFrames.h"
 #include "PrinterRenderer.h"
 #include "WeatherRenderer.h"
 #include "star_systems/Renderer.h"
@@ -63,11 +64,11 @@ ScreenOrientation screenOrientation;
 void printOrientation(){Serial.print("ORIENTATION turns=");Serial.println(screenOrientation.turns());}
 DisplayBusHealth displayBus;
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-const char* firmwareTag="esp32s3-public-r36-wifi-ota-rotation";
+const char* firmwareTag="esp32s3-public-r36-wifi-ota-rotation-folder-scenes";
 #elif defined(ARDUINO_ARCH_ESP32)
-const char* firmwareTag="esp32c6-public-r35-wifi-rotation";
+const char* firmwareTag="esp32c6-public-r35-wifi-rotation-folder-scenes";
 #else
-const char* firmwareTag="nrf54-public-r35-rotation";
+const char* firmwareTag="nrf54-public-r35-rotation-folder-scenes";
 #endif
 volatile bool touchReportPending=true;
 void touchReportReady(){touchReportPending=true;}
@@ -101,6 +102,7 @@ GameOfLife life;
 CodexUsage codexUsage;
 PrinterStatus printerStatus;
 WeatherStatus weatherStatus;
+HostFrames hostFrames;int hostPrevious=2;
 int weatherHorizon=12;
 bool displaySleeping=false;
 bool scheduledWakeRepaint=false;
@@ -250,8 +252,8 @@ void serviceLighting(){
 }
 void adjustBrightness(int delta){lighting.adjust(delta);brightnessHintUntil=millis()+1800;serviceLighting();}
 void text(int cx,int cy,const char* s,int size=2,uint16_t col=WHITE){cv.setTextSize(size);cv.setTextColor(col);cv.setCursor(cx-strlen(s)*3*size,cy);cv.print(s);}
-void selectScene(int next){if(next<firstScene||next>=firstScene+sceneCount)return;if(mode==7)starPlayback.leave(millis());if(mode==8)life.leave();touchNavigation.sceneChanged();brightnessGesture.reset();brightnessHintUntil=0;previewMonth=previewDay=0;mode=next;switched=millis();sceneRotation.reset(switched);infoTarget=false;infoOpacity=0;fadeTick=millis();firstFrame=true;if(mode==2)watches.enter(millis());if(mode==7){if(!displaySleeping)starPlayback.enter(millis());starRenderer.resetTrails();}if(mode==8&&!displaySleeping)life.enter(millis(),clockSeconds^micros());Serial.print("MODE: ");Serial.println(names[mode-firstScene]);}
-void switchMode(){selectScene(sceneControl.next(mode));}
+void selectScene(int next){if(next!=HostFrames::Mode&&(next<firstScene||next>=firstScene+sceneCount))return;if(next==HostFrames::Mode&&mode!=HostFrames::Mode)hostPrevious=mode;if(mode==7)starPlayback.leave(millis());if(mode==8)life.leave();touchNavigation.sceneChanged();brightnessGesture.reset();brightnessHintUntil=0;previewMonth=previewDay=0;mode=next;switched=millis();sceneRotation.reset(switched);infoTarget=false;infoOpacity=0;fadeTick=millis();firstFrame=true;if(mode==2)watches.enter(millis());if(mode==7){if(!displaySleeping)starPlayback.enter(millis());starRenderer.resetTrails();}if(mode==8&&!displaySleeping)life.enter(millis(),clockSeconds^micros());Serial.print("MODE: ");Serial.println(mode==HostFrames::Mode?"FOLDER SCENE":names[mode-firstScene]);}
+void switchMode(){selectScene(sceneControl.next(mode==HostFrames::Mode?hostPrevious:mode));}
 void starSelectionChanged(){mediaOwner=-1;firstFrame=true;starRenderer.resetTrails();Serial.print("STAR SYSTEM ");Serial.println(StarSystems::Data::Titles[int(starPlayback.system)]);}
 void toggleHistoricalTransfer(){starPlayback.toggleHistorical(millis());Serial.print("STAR HISTORICAL ");Serial.println(starPlayback.historical?"ON / artistic past transfer, not observed today":"OFF / present-day decretion disc");}
 void starScene(){
@@ -393,7 +395,7 @@ void input(){
 #if defined(ARDUINO_ARCH_ESP32)
  Serial.wifiStatus();
 #endif
- printOrientation();Serial.print("TOUCH MAP ");Serial.println(touchCoordinates.orientation);printDisplayBus();printClock();printLighting();printDisplaySchedule();Serial.print("BACKLIGHT PWM ");Serial.print(appliedPWM);Serial.println("/4095");printSpaceStatus();continue;}
+ Serial.println("HOST_SCENES supported=1");printOrientation();Serial.print("TOUCH MAP ");Serial.println(touchCoordinates.orientation);printDisplayBus();printClock();printLighting();printDisplaySchedule();Serial.print("BACKLIGHT PWM ");Serial.print(appliedPWM);Serial.println("/4095");printSpaceStatus();continue;}
  if(c=='c'){startTouchCalibration();continue;}
  if(c=='+'||c=='-'){adjustBrightness(c=='+'?5:-5);continue;}
  if(c=='v'){lighting.overrideMode=AppearanceOverride((int(lighting.overrideMode)+1)%3);serviceLighting();printLighting();continue;}
@@ -598,6 +600,17 @@ void applyMenuControl(const SceneControl::Settings& next){
   }
 }
 void handleSunPacket(){
+ if(packet[0]=='H'&&packet[1]=='|'){
+  uint32_t seq=0;int row=0,col=0;
+  if(mode!=HostFrames::Mode&&strncmp(packet,"H|S|",4)){Serial.println("ERR host scene inactive");return;}
+  int result=hostFrames.accept(packet,moonImage.getBuffer(),millis(),seq,row,col);
+  if(result==1){selectScene(HostFrames::Mode);mediaOwner=HostFrames::Mode;cv.fillScreen(BG);text(120,113,"Loading folder scene",1);}
+  if(result<0){Serial.println("ERR host frame packet");return;}
+  Serial.print("ACK H ");Serial.print(result==1?'S':result==2?'B':result==3?'P':'E');Serial.print(" ");Serial.print(seq);
+  if(result==3){Serial.print(" ");Serial.print(row);Serial.print(" ");Serial.print(col);}Serial.println();return;
+ }
+
+
  if(packet[0]=='O'){
   uint8_t wanted=4;if(!ScreenOrientation::parse(packet,wanted)){Serial.println("ERR orientation packet");return;}
   if(wanted<4&&touchCalibration.active()){Serial.println("ERR orientation calibration active");return;}
@@ -681,7 +694,7 @@ void handleSunPacket(){
  Serial.println("ERR incomplete solar update");
 }
 void printSpaceStatus(){
- Serial.print("SCENE ");Serial.println(names[mode-firstScene]);
+ Serial.print("SCENE ");Serial.println(mode==HostFrames::Mode?"FOLDER SCENE":names[mode-firstScene]);
  Serial.print("WEATHER ready=");Serial.print(weatherStatus.ready());Serial.print(" horizon=");Serial.print(weatherHorizon);Serial.print(" stale=");Serial.print(weatherStatus.stale(unixClock()));Serial.print(" observed=");Serial.print(weatherStatus.current().observed);Serial.print(" temperature10=");Serial.print(weatherStatus.current().temperature10);Serial.print(" uv10=");Serial.println(weatherStatus.current().uv10);
  if(mode==2){Serial.print("WATCH FACE ");Serial.println(WatchFace::name(watches.style));Serial.print("WATCH DEMO ");Serial.println(watches.demo?"ON":"OFF");Serial.print("WATCH TITLE ACTIVE ");Serial.println(watches.title.active());}
  if(mode==7){Serial.print("STAR SYSTEM ");Serial.println(StarSystems::Data::Titles[int(starPlayback.system)]);Serial.print("STAR DEMO ");Serial.println(starPlayback.demo?"ON":"OFF");Serial.print("STAR HISTORICAL ");Serial.println(starPlayback.historical?"ON / artistic past transfer":"OFF / present-day");Serial.println("STAR SCHEMATIC expanded separations / source clocks; not a live ephemeris");}
@@ -881,7 +894,7 @@ void loop(){Serial.serviceBluetooth();
  if(Serial.authenticating()&&!firstFrame){delay(1);return;}
  if(displaySleeping){delay(2);return;}
  if(millis()-lastFrame<Board::FrameIntervalMs)return;lastFrame=millis();uint32_t frameStart=micros();int frameMode=mode;
- advanceInfoFade();if(mode!=2&&mode!=7&&mode!=8)cv.fillScreen(BG);
+ advanceInfoFade();if(mode!=2&&mode!=7&&mode!=8&&mode!=HostFrames::Mode)cv.fillScreen(BG);
 
  if(Serial.pairingVisible()){
   cv.fillScreen(0);text(120,70,"PAIR BLUETOOTH",1,GOLD);
@@ -889,7 +902,7 @@ void loop(){Serial.serviceBluetooth();
   text(120,175,"XIAO ROUND DISPLAY",1);
  }
  else if(touchCalibration.active())renderTouchCalibration();
- else switch(mode){case 2:clockFace();break;case 3:analemma();break;case 4:moon();break;case 5:solarSystem();break;case 6:sun();break;case 7:starScene();break;case 8:lifeScene();break;case 9:codexScene();break;case 10:printerScene();break;case 11:weatherScene();break;}
+ else switch(mode){case 2:clockFace();break;case 3:analemma();break;case 4:moon();break;case 5:solarSystem();break;case 6:sun();break;case 7:starScene();break;case 8:lifeScene();break;case 9:codexScene();break;case 10:printerScene();break;case 11:weatherScene();break;case HostFrames::Mode:if(hostFrames.ready&&!hostFrames.receiving)cv.drawRGBBitmap(0,0,moonImage.getBuffer(),240,240);break;}
  if(!touchCalibration.active())brightnessOverlay();
  auto frameWatchStyle=watches.style;auto frameStarSystem=starPlayback.system;
 

@@ -17,6 +17,8 @@ preamble=r'''
 #include <vector>
 #include <algorithm>
 #include "DisplaySchedule.h"
+#include "HostFrames.h"
+int hostPrevious=2;
 #include "ScreenOrientation.h"
 ScreenOrientation screenOrientation;
 #include "SceneControl.h"

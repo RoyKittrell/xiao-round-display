@@ -1,7 +1,8 @@
 """One allowlisted registry for the display's independent data sources.
 
 Future scenes add an adapter here plus their bounded firmware packet handler.
-No external configuration can execute/import arbitrary modules.
+External feed configuration cannot execute/import modules. Folder scenes are a
+separate, explicit owner-authored local-code feature; discovery never executes it.
 """
 from .codex import create as codex
 from .bambu import create as bambu
@@ -23,4 +24,8 @@ def build(root,device_root=None):
        or len(names)!=len(set(names))):raise ValueError('Invalid device source policy')
    # A device may narrow the owner's explicit source opt-ins, never add one.
    enabled=[name for name in enabled if name in names]
- return [FACTORIES[name](root) for name in enabled]
+ result=[FACTORIES[name](root) for name in enabled]
+ if device_root is not None and (Path(root)/'scenes').is_dir():
+  from scene_plugins.runtime import create
+  result.append(create(root,device_root))
+ return result

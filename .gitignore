@@ -89,3 +89,7 @@ menu-visibility.json
 menu-visibility.tmp
 source-policy.json
 source-policy.tmp
+
+scene-plugin-settings.json
+
+scene-plugin-catalog.json

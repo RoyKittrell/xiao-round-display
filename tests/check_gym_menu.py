@@ -141,6 +141,18 @@ harness=r'''
   assert(reconnecting.menu.items.first{$0.title=="Profiles"}!.submenu!.items.contains{$0.title=="Work"})
   assert(!reconnecting.menu.items.contains{$0.title=="Firmware" || $0.title=="Screen Orientation"})
   assert(reconnecting.menu.items.contains{$0.title.contains("waiting for display")})
+  reconnecting.pluginCatalog=["scenes":[["id":"sample","name":"Sample","options":[["id":"glow","label":"Glow","type":"bool","default":true],["id":"theme","label":"Theme","type":"choice","default":"Gold","choices":["Gold","Blue"]],["id":"speed","label":"Speed","type":"range","min":1,"max":10,"step":1,"default":3]]]]]
+  reconnecting.rebuild()
+  var folderMenu=reconnecting.menu.items.first{$0.title=="Scenes"}!.submenu!.items.first{$0.title=="Sample"}!.submenu!
+  assert(!folderMenu.items.first{$0.title=="Show Sample"}!.isEnabled)
+  reconnecting.health=["selected_id":desk,"selection":"retry","display_connected":true,"updated_at":Date().timeIntervalSince1970,"hardware":["role":"desktop","host_scenes":true]]
+  reconnecting.rebuild();folderMenu=reconnecting.menu.items.first{$0.title=="Scenes"}!.submenu!.items.first{$0.title=="Sample"}!.submenu!
+  let show=folderMenu.items.first{$0.title=="Show Sample"}!;assert(show.isEnabled)
+  reconnecting.showFolderScene(show);assert(reconnecting.pluginSettings["active"] as? String=="sample")
+  assert(folderMenu.items.contains{$0.view is PluginRangeBox})
+  let toggle=folderMenu.items.first{$0.title=="Glow"}!;reconnecting.folderOption(toggle)
+  assert((reconnecting.pluginSettings["options"] as? [String:[String:Any]])?["sample"]?["glow"] as? Bool==false)
+  reconnecting.clearFolderScene();assert(reconnecting.pluginSettings["active"]==nil)
   reconnecting.connectionSettings=["device_id":"usb:000000000000","selection_epoch":"new","mode":"usb"]
   reconnecting.rebuild();assert(reconnecting.menuRole=="unknown" && !reconnecting.menu.items.contains{$0.title=="Scenes"})
   let visibility=AppDelegate();visibility.menuIsOpen=true
@@ -152,7 +164,7 @@ harness=r'''
 '''
 with tempfile.TemporaryDirectory(prefix='xiao-gym-menu-',dir='/tmp') as tmp:
  root=Path(tmp);src=root/'Check.swift';src.write_text(source+harness);exe=root/'check'
- modules=['BluetoothSearch','Profiles','WeatherLocation','WifiSetup','Devices','GymMenu']
+ modules=['BluetoothSearch','Profiles','WeatherLocation','WifiSetup','ScenePlugins','Devices','GymMenu']
  subprocess.run(['swiftc','-swift-version','5','-module-cache-path','/tmp/xiao-swift-cache','-O',str(src),*[str(ROOT/'companion/menu_bar'/f'{x}.swift') for x in modules],'-o',str(exe),'-framework','AppKit','-framework','CoreLocation','-framework','CoreWLAN'],check=True)
  import sys,json
  sys.path.insert(0,str(ROOT/'companion'))

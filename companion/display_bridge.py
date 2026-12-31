@@ -114,6 +114,11 @@ class Dispatcher:
         for state in self.registry.states:
             data,version=state.read()
             if not state.source.transfer or data is None or version==state.last_sent_version:continue
+            if state.source.id=='scene_plugins':
+                if not self.hardware.value.get('host_scenes',False):continue
+                try:active=json.loads((state_root()/'scene-plugin-settings.json').read_text()).get('active')
+                except (OSError,ValueError):active=None
+                if not active:continue
             try:
                 def auxiliary(port):
                     check_owner();self.small(port);health(self.registry,self.device,self.hardware.value,self.binding)

@@ -91,6 +91,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
     var healthURL:URL{deviceDataRoot.appendingPathComponent("helper-status.json")}
     var item:NSStatusItem!,menu=NSMenu(),child:Process?,timer:Timer?
     var prefs=Preferences(),scenes:[Scene]=[],device:[String:Any]=[:],health:[String:Any]=[:]
+    var pluginCatalog:[String:Any]=[:],pluginSettings:[String:Any]=[:]
     var statusObservers:[NSObjectProtocol]=[],statusRecoveryPending=false,lastStatusAudit=Date.distantPast
     var reopeningControls=false
     var quitting=false,sliderBox:SliderBox?
@@ -275,12 +276,14 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
     func pollState(){
         if !quitting && Date().timeIntervalSince(lastStatusAudit)>60{repairStatusItem("periodic-check")}
         guard !stateReadPending,!quitting else{return};stateReadPending=true
+        let pluginTokenWhenRequested=pluginSettings["token"] as? String
         let revisionWhenRequested=prefs.revision,deviceWhenRequested=selectedDeviceId,epochWhenRequested=selectionEpoch
-        let prefsPath=prefsURL,statusPath=statusURL,healthPath=healthURL,gymPath=deviceDataRoot.appendingPathComponent("gym-status.json"),orientationPath=deviceDataRoot.appendingPathComponent("orientation-status.json")
+        let prefsPath=prefsURL,statusPath=statusURL,healthPath=healthURL,gymPath=deviceDataRoot.appendingPathComponent("gym-status.json"),orientationPath=deviceDataRoot.appendingPathComponent("orientation-status.json"),pluginPath=deviceDataRoot.appendingPathComponent("scene-plugin-settings.json")
         stateQueue.async{[weak self] in
             let reader=JSONDecoder();reader.keyDecodingStrategy = .convertFromSnakeCase
             let saved=(try? Data(contentsOf:prefsPath)).flatMap{try? reader.decode(Preferences.self,from:$0)}
             let deviceState=object(statusPath),workerState=object(healthPath)
+            let plugins=object(dataRoot.appendingPathComponent("scene-plugin-catalog.json")),pluginState=object(pluginPath)
             let catalog=object(dataRoot.appendingPathComponent("device-catalog.json")),names=object(dataRoot.appendingPathComponent("device-names.json")),gym=object(gymPath),orientation=object(orientationPath)
             DispatchQueue.main.async{
                 guard let self=self else{return};self.stateReadPending=false
@@ -288,7 +291,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
                 // A slow read must never overwrite a more recent checkbox,
                 // profile or slider action performed while it was in flight.
                 if self.prefs.revision==revisionWhenRequested,let saved=saved{self.prefs=saved}
-                self.device=deviceState;self.health=workerState;self.catalogState=catalog;self.namesState=names;self.gymState=gym;self.orientationState=orientation;self.updateGymControls()
+                self.pluginCatalog=plugins;if self.pluginSettings["token"] as? String==pluginTokenWhenRequested{self.pluginSettings=pluginState};self.device=deviceState;self.health=workerState;self.catalogState=catalog;self.namesState=names;self.gymState=gym;self.orientationState=orientation;self.updateGymControls()
                 self.carouselChecklist?.update(mask:self.prefs.enabledMask);self.clockChecklist?.update(mask:self.prefs.includedClocks);self.updateTip()
                 // Keep navigation stable: source-age labels are snapshots on opening.
                 if self.menuIsOpen{self.updateBrightnessFeedback()}
@@ -297,6 +300,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
         }
     }
     func load(){
+        pluginCatalog=object(dataRoot.appendingPathComponent("scene-plugin-catalog.json"));pluginSettings=object(deviceDataRoot.appendingPathComponent("scene-plugin-settings.json"))
         if let data=try? Data(contentsOf:prefsURL),let value=try? decoder.decode(Preferences.self,from:data){prefs=value}
         else if selectedRole=="desktop",let data=try? Data(contentsOf:dataRoot.appendingPathComponent("display-preferences.json")),let value=try? decoder.decode(Preferences.self,from:data){prefs=value}
         device=object(statusURL);health=object(healthURL);orientationState=object(deviceDataRoot.appendingPathComponent("orientation-status.json"))
@@ -313,7 +317,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
         if item?.button?.toolTip != tip{item?.button?.toolTip=tip}
     }
     var menuSignature:String {
-        [String(prefs.revision),String(currentScene),String(connected),String(actualNight),
+        [String(hardware["host_scenes"] as? Bool ?? false),pluginCatalog["revision"] as? String ?? "",pluginSettings["token"] as? String ?? "",String(prefs.revision),String(currentScene),String(connected),String(actualNight),
          String(device["sleeping"] as? Int ?? -1),String(device["revision"] as? UInt32 ?? 0),
          String(device["day_brightness"] as? Int ?? -1),String(device["night_brightness"] as? Int ?? -1),
          device["error"] as? String ?? "",String(profileMenuGeneration),selectedDeviceId,selectionEpoch,catalogSignature,selectedRole,String(hardware["rotation_supported"] as? Bool ?? false),String(hardware["ota_supported"] as? Bool ?? false),String(hardware["watch_csc"] as? Bool ?? false),String(gymCurrent["watch_streaming"] as? Bool ?? false),String(gymCurrent["pulses_per_revolution"] as? Int ?? 1),String(gymCurrent["ready"] as? Bool ?? false),String(gymCurrent["demo"] as? Bool ?? false),gymCurrent["units"] as? String ?? "",String(gymCurrent["distance_mm"] as? Int ?? 5000),connectionSettings["mode"] ?? "usb",connectionSettings["bluetooth_id"] ?? "",hardware["model"] as? String ?? "",String(wifiFirmware),String(hardware["control_version"] as? Int ?? 2),String(bluetoothScanRunning),String(wifiSetupRunning),connectionSettings["wifi_host"] ?? "",String(weatherLocationBusy),weatherPlace?.city ?? ""].joined(separator:"|")
@@ -352,7 +356,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
             menu.addItem(.separator());add("Quit Helper",action:#selector(quitHelper(_:)));lastMenuSignature=menuSignature;return
         }
         add((connected ? hardware["model"] as? String:nil) ?? deviceCatalog[selectedDeviceId]?["model"] as? String ?? "Desktop XIAO",enabled:false)
-        let current=scenes.first{$0.id==currentScene}?.name ?? "Ready"
+        let current=currentScene==250 ? (folderScenes.first{$0["id"] as? String==pluginSettings["active"] as? String}?["name"] as? String ?? "Folder Scene"):(scenes.first{$0.id==currentScene}?.name ?? "Ready")
         let waiting=deviceCatalog[selectedDeviceId]?["usb_present"] as? Bool == true ? "USB present · waiting for display; settings will queue":"Display disconnected · changes will queue"
         add(connected ? "Connected via \(health["transport"] as? String == "wifi" ? "Wi-Fi":health["transport"] as? String == "bluetooth" ? "Bluetooth":"USB") · \(current)":waiting,enabled:false)
         if hardware["firmware_update_recommended"] as? Bool == true{add("Older firmware · update for Weather & face filters",enabled:false)}
@@ -379,6 +383,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
                 }
             }else{add(scene.name,to:picker,action:#selector(selectScene(_:)),tag:scene.id,checked:currentScene==scene.id)}
         }
+        addFolderScenes(to:picker)
         let included=submenu("Include in Carousel")
         let checklist=CarouselChecklist(scenes:scenes,mask:prefs.enabledMask,onToggle:{[weak self] id in self?.toggleCarouselScene(id)},onDone:{[weak self] in self?.menu.cancelTracking()})
         let checklistItem=NSMenuItem();checklistItem.view=checklist;included.addItem(checklistItem);carouselChecklist=checklist
@@ -578,7 +583,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
             }
         }
     }
-    @objc func selectScene(_ sender:NSMenuItem){load();prefs.selectedScene=sender.tag;prefs.selectionToken=prefs.selectionToken==UInt32.max ? 1:prefs.selectionToken+1;save()}
+    @objc func selectScene(_ sender:NSMenuItem){load();clearFolderScene();prefs.selectedScene=sender.tag;prefs.selectionToken=prefs.selectionToken==UInt32.max ? 1:prefs.selectionToken+1;save()}
     func toggleCarouselScene(_ id:Int){
         load();guard id == -1 || scenes.contains(where:{$0.id==id}) else{return}
         let all=scenes.reduce(0){$0 | (1 << ($1.id-2))}
@@ -664,7 +669,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
 }
 @main struct HelperMain {
     static func main(){
-        if CommandLine.arguments.contains("--version"){print("XIAO Display Helper 2.17.6");return}
+        if CommandLine.arguments.contains("--version"){print("XIAO Display Helper 2.19.0");return}
         let app=NSApplication.shared
         let delegate=AppDelegate();app.delegate=delegate;withExtendedLifetime(delegate){app.run()}
     }

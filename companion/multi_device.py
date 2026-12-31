@@ -82,12 +82,16 @@ def run(base,script):
     from device_registry import DeviceRegistry,device_id,atomic
     from display_transport import connection
     from process_owner import check_owner
-    base=Path(base);catalog=DeviceRegistry(base);coordinator=Coordinator(base,script)
+    base=Path(base);catalog=DeviceRegistry(base);coordinator=Coordinator(base,script);plugin_scan_at=0
     def stop(*_):raise SystemExit()
     for s in (signal.SIGTERM,signal.SIGINT):signal.signal(s,stop)
     try:
         while True:
-            check_owner();selected=connection(base);catalog.refresh(selected)
+            check_owner()
+            if time.monotonic()>=plugin_scan_at:
+                from scene_plugins.runtime import publish_catalog
+                publish_catalog(base);plugin_scan_at=time.monotonic()+2
+            selected=connection(base);catalog.refresh(selected)
             profiles=all_settings(base);coordinator.reconcile(profiles);states={};now=time.time()
             for identifier,settings in profiles.items():
                 target=device_root(base,identifier);state=read(target/'helper-status.json')

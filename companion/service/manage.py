@@ -67,8 +67,8 @@ def prepare_runtime():
 def build(python_path=None):
  staged=Path(tempfile.mkdtemp(prefix='xiao-helper-build-',dir='/tmp'))/(NAME+'.app');contents=staged/'Contents';macos=contents/'MacOS';macos.mkdir(parents=True,exist_ok=True)
  info={'CFBundleName':NAME,'CFBundleDisplayName':NAME,'CFBundleIdentifier':LABEL,
-       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'38',
-       'CFBundleShortVersionString':'2.17.6','LSUIElement':True,
+       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'40',
+       'CFBundleShortVersionString':'2.19.0','LSUIElement':True,
        'XIAOPythonPath':str(python_path or Path(sys.executable).absolute()),
        'NSBluetoothAlwaysUsageDescription':'Connects to your XIAO Round Display to send scene controls and live information without USB.',
        'NSLocationUsageDescription':'Uses your location once to set the local weather forecast on your XIAO display. The saved location is reused without continuous tracking.',
@@ -88,9 +88,11 @@ def build(python_path=None):
  candidates=sorted(tools.glob('*/esptool'))
  if candidates:
   (profiles/'tools').mkdir();shutil.copy2(candidates[-1],profiles/'tools/esptool')
+ shutil.copytree(ROOT/'companion/scene_plugins',runtime/'scene_plugins',ignore=shutil.ignore_patterns('__pycache__','*.pyc'),copy_function=shutil.copyfile)
+ shutil.copytree(ROOT/'scenes',contents/'Resources/scene-examples',ignore=shutil.ignore_patterns('__pycache__','*.pyc'),copy_function=shutil.copyfile)
  shutil.copytree(ROOT/'companion/sources',runtime/'sources',ignore=shutil.ignore_patterns('__pycache__','*.pyc'),copy_function=shutil.copyfile)
  (SERVICE/'launcher_paths.h').write_text('#define PYTHON_PATH '+json.dumps(str(Path(sys.executable).absolute()))+'\n#define BRIDGE_PATH '+json.dumps(str(APP/'Contents/Resources/companion/display_bridge.py'))+'\n')
- subprocess.run(['/usr/bin/swiftc','-swift-version','5','-module-cache-path','/tmp/xiao-swift-cache','-O',str(ROOT/'companion/menu_bar/MenuBar.swift'),str(ROOT/'companion/menu_bar/Profiles.swift'),str(ROOT/'companion/menu_bar/BluetoothSearch.swift'),str(ROOT/'companion/menu_bar/WeatherLocation.swift'),str(ROOT/'companion/menu_bar/WifiSetup.swift'),str(ROOT/'companion/menu_bar/Devices.swift'),str(ROOT/'companion/menu_bar/GymMenu.swift'),'-o',str(macos/NAME),'-framework','AppKit','-framework','CoreLocation','-framework','CoreWLAN'],check=True)
+ subprocess.run(['/usr/bin/swiftc','-swift-version','5','-module-cache-path','/tmp/xiao-swift-cache','-O',str(ROOT/'companion/menu_bar/MenuBar.swift'),str(ROOT/'companion/menu_bar/Profiles.swift'),str(ROOT/'companion/menu_bar/BluetoothSearch.swift'),str(ROOT/'companion/menu_bar/WeatherLocation.swift'),str(ROOT/'companion/menu_bar/WifiSetup.swift'),str(ROOT/'companion/menu_bar/ScenePlugins.swift'),str(ROOT/'companion/menu_bar/Devices.swift'),str(ROOT/'companion/menu_bar/GymMenu.swift'),'-o',str(macos/NAME),'-framework','AppKit','-framework','CoreLocation','-framework','CoreWLAN'],check=True)
  subprocess.run(['/usr/bin/codesign','--force','--sign','-','--identifier',LABEL,str(staged)],check=True)
  subprocess.run([str(macos/NAME),'--version'],check=True)
  with zipfile.ZipFile(SERVICE/(NAME+'.app.zip'),'w',zipfile.ZIP_DEFLATED) as archive:
@@ -120,6 +122,7 @@ def main():
   runtime_python=DATA/'python-runtime/bin/python'
   staged=build(runtime_python) # Validate the app before replacing a running runtime.
   prepare_runtime()
+  if not (DATA/'scenes').exists():shutil.copytree(ROOT/'scenes',DATA/'scenes',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
   LOGS.mkdir(mode=0o700,parents=True,exist_ok=True);TARGET.parent.mkdir(parents=True,exist_ok=True)
   for folder in ('companion','assets/codex_usage','assets/sun','assets/bambu'):(DATA/folder).mkdir(parents=True,exist_ok=True)
   for label in (OLD_LABEL,LABEL):
