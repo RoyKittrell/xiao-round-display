@@ -68,3 +68,15 @@ power. Unknown power stays awake; do not promise charger-only sleep detection.
 The Nordic PMIC power-detection path remains separate. First installation and purpose changes require USB. OTA-capable S3 builds can
 install a newly compiled, locally bundled same-profile build over paired TLS
 Wi-Fi; C6/Nordic firmware updates remain USB. See [OTA.md](../device_profiles/OTA.md).
+
+## Folder scene cache
+
+Helper 2.20 and matching Desktop firmware add a local scene catalogue and a
+bounded drawing-data renderer. On an ESP32-S3, automatic add/edit synchronisation,
+controller reboot from persistent cache, preserved native navigation and about
+30 FPS for both a local orbit scene and the existing clock were physically
+verified. Touch navigation and brightness were also confirmed by the owner.
+ESP32-C6 and Nordic variants compile and share host-tested protocol/rendering
+code; the new cache/renderer has not been physically validated on those boards.
+ESP32 storage is persistent LittleFS; Nordic cache is session RAM. See
+[folder scene definitions](FOLDER_SCENES.md).

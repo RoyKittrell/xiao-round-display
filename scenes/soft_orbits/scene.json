@@ -1,1 +1,161 @@
-{"version":1,"id":"soft_orbits","name":"Soft Orbits","options":[{"id":"palette","label":"Palette","type":"choice","choices":["Gold","Ice","Coral"],"default":"Gold"},{"id":"speed","label":"Speed","type":"range","min":1,"max":10,"step":1,"default":3},{"id":"trails","label":"Orbit lines","type":"bool","default":true}]}
+{
+  "version": 1,
+  "id": "soft_orbits",
+  "name": "Soft Orbits",
+  "options": [
+    {
+      "id": "palette",
+      "label": "Palette",
+      "type": "choice",
+      "choices": [
+        "Gold",
+        "Ice",
+        "Coral"
+      ],
+      "default": "Gold"
+    },
+    {
+      "id": "speed",
+      "label": "Speed",
+      "type": "range",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "id": "trails",
+      "label": "Orbit lines",
+      "type": "bool",
+      "default": true
+    }
+  ],
+  "renderer": "local",
+  "program": {
+    "background": 2343,
+    "commands": [
+      {
+        "type": "circle",
+        "x": 120,
+        "y": 120,
+        "radius": 4,
+        "color": {
+          "option": "palette",
+          "map": {
+            "Gold": 61127,
+            "Ice": 28316,
+            "Coral": 62510
+          }
+        }
+      },
+      {
+        "type": "orbit",
+        "x": 120,
+        "y": 120,
+        "rx": 32,
+        "ry": 32,
+        "radius": 3,
+        "color": {
+          "option": "palette",
+          "map": {
+            "Gold": 61127,
+            "Ice": 28316,
+            "Coral": 62510
+          }
+        },
+        "period_ms": {
+          "option": "speed",
+          "map": {
+            "1": 20000,
+            "2": 10000,
+            "3": 6667,
+            "4": 5000,
+            "5": 4000,
+            "6": 3333,
+            "7": 2857,
+            "8": 2500,
+            "9": 2222,
+            "10": 2000
+          }
+        },
+        "phase": 0,
+        "trail": {
+          "option": "trails"
+        },
+        "trail_color": 8583
+      },
+      {
+        "type": "orbit",
+        "x": 120,
+        "y": 120,
+        "rx": 59,
+        "ry": 59,
+        "radius": 3,
+        "color": {
+          "option": "palette",
+          "map": {
+            "Gold": 61127,
+            "Ice": 28316,
+            "Coral": 62510
+          }
+        },
+        "period_ms": {
+          "option": "speed",
+          "map": {
+            "1": 40000,
+            "2": 20000,
+            "3": 13334,
+            "4": 10000,
+            "5": 8000,
+            "6": 6666,
+            "7": 5714,
+            "8": 5000,
+            "9": 4444,
+            "10": 4000
+          }
+        },
+        "phase": 120,
+        "trail": {
+          "option": "trails"
+        },
+        "trail_color": 8583
+      },
+      {
+        "type": "orbit",
+        "x": 120,
+        "y": 120,
+        "rx": 88,
+        "ry": 88,
+        "radius": 3,
+        "color": {
+          "option": "palette",
+          "map": {
+            "Gold": 61127,
+            "Ice": 28316,
+            "Coral": 62510
+          }
+        },
+        "period_ms": {
+          "option": "speed",
+          "map": {
+            "1": 60000,
+            "2": 30000,
+            "3": 20001,
+            "4": 15000,
+            "5": 12000,
+            "6": 9999,
+            "7": 8571,
+            "8": 7500,
+            "9": 6666,
+            "10": 6000
+          }
+        },
+        "phase": 240,
+        "trail": {
+          "option": "trails"
+        },
+        "trail_color": 8583
+      }
+    ]
+  }
+}

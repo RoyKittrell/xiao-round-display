@@ -42,6 +42,13 @@ import Foundation
         var altered=snapshot;altered.appearance=1
         assert(!snapshot.matches(altered))
 
+        var folder=snapshot
+        folder.folder=FolderProfile(included:["soft_orbits":true],options:["soft_orbits":["speed":.integer(7),"palette":.text("Ice"),"trails":.bool(false)]],active:"soft_orbits")
+        try folder.validate();assert(!snapshot.matches(folder))
+        let encoded=try JSONEncoder().encode(folder);let decoded=try JSONDecoder().decode(ProfileSettings.self,from:encoded);assert(decoded==folder)
+        var badFolder=folder;badFolder.folder!.included=["../outside":true]
+        do{try badFolder.validate();fatalError("Invalid folder ID accepted")}catch ProfileError.invalidSettings{}
+        assert(SceneOption(NSNumber(value:true)) == .bool(true));assert(SceneOption(NSNumber(value:7)) == .integer(7))
         let replace=try reload.save(name:"work",settings:altered)
         assert(replace.id==work.id && reload.library.profiles.count==1)
         for name in ["", "   ",String(repeating:"a",count:81),"Work\nTest"] {

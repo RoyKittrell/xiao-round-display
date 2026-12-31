@@ -13,6 +13,11 @@ class Hardware(unittest.TestCase):
   for tag in ('esp32c6-public-r34-wifi','nrf54-public-r34'):
    self.assertFalse(identify(['FIRMWARE '+tag,'OTA supported=0'],'usb')['ota_supported'])
   self.assertNotIn('ota_supported',identify(['FIRMWARE esp32s3-scenes-r33-wifi'],'usb'))
+ def test_local_library_caps_are_explicit_and_model_scoped(self):
+  new=identify(['FIRMWARE esp32s3-public-r37-local-scenes','LOCAL_SCENES supported=1 version=1 persistent=1 native=10'],'usb')
+  self.assertTrue(new['local_scenes']);self.assertTrue(new['local_scenes_persistent']);self.assertEqual(new['scene_count'],10)
+  self.assertFalse(identify(['FIRMWARE nrf54-public-r36-local-scenes','LOCAL_SCENES supported=0 version=1 persistent=0 native=10'],'usb')['local_scenes'])
+  self.assertNotIn('local_scenes',identify(['FIRMWARE esp32s3-scenes-r33-wifi'],'usb'))
  def test_firmware_profiles_and_legacy(self):
   for tag,family,name,wifi in [('esp32s3-scenes-r33-wifi','esp32s3','XIAO ESP32-S3',True),('esp32c6-scenes-r33-wifi','esp32c6','XIAO ESP32-C6',True),('nrf54-scenes-r30','nrf54','XIAO nRF54LM20A Sense',False),('public-template-r26','nrf54','XIAO nRF54LM20A Sense',False)]:
    v=identify(['FIRMWARE '+tag],'usb');self.assertEqual(v['family'],family);self.assertEqual(v['model'],name);self.assertEqual(v['wifi_hardware'],wifi);self.assertTrue(v['bluetooth'])

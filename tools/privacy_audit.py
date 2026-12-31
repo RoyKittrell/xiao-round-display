@@ -14,7 +14,7 @@ SYNTHETIC_MACS={'00:11:22:33:44:55','aa:bb:cc:dd:ee:ff'}
 
 def audit(paths, read_bytes=None):
     errors=[]
-    forbidden_names={'settings.json','display-profiles.json','display-preferences.json','control-status.json','helper-status.json','display-connection.json','bluetooth-status.json','hardware-status.json','weather-location.json','wifi-setup-status.json','display-pairings.json','device-catalog.json','device-connections.json','device-names.json','gym-actions.json','gym-status.json','device-profile.json','firmware-maintenance.json','pedals.csv','battery.csv','battery-prev.csv','battery-current.csv','battery-previous.csv','battery-report.json','orientation-settings.json','orientation-status.json','menu-visibility.json','source-policy.json','scene-plugin-settings.json','scene-plugin-catalog.json'}
+    forbidden_names={'settings.json','display-profiles.json','display-preferences.json','control-status.json','helper-status.json','display-connection.json','bluetooth-status.json','hardware-status.json','weather-location.json','wifi-setup-status.json','display-pairings.json','device-catalog.json','device-connections.json','device-names.json','gym-actions.json','gym-status.json','device-profile.json','firmware-maintenance.json','pedals.csv','battery.csv','battery-prev.csv','battery-current.csv','battery-previous.csv','battery-report.json','orientation-settings.json','orientation-status.json','menu-visibility.json','source-policy.json','scene-plugin-settings.json','scene-plugin-catalog.json','scene-library-status.json'}
     patterns=[r'/Users/[A-Za-z0-9_.-]+/',r'/home/[A-Za-z0-9_.-]+/',
               r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',
               r'gh[pousr]_[A-Za-z0-9]{30,}',r'github_pat_[A-Za-z0-9_]{30,}',
@@ -27,7 +27,7 @@ def audit(paths, read_bytes=None):
         if any(p in EXCLUDED for p in rel.parts):
             if read_bytes is not None:errors.append((str(rel),'generated directory in publication index'))
             continue
-        if path.name in forbidden_names or path.name.endswith('-live-check.json') or (path.suffix==".tmp" and path.with_suffix(".json").name in forbidden_names) or any(p in ('private','devices','logs','captures') for p in rel.parts) or any(part.startswith('python-runtime') for part in rel.parts) or path.suffix.lower() in ('.pem','.key','.p12','.elf','.hex','.bin','.uf2','.pyc','.zip','.partial','.chunk','.log') or any(part.endswith('.app') for part in rel.parts):
+        if path.name in forbidden_names or path.name.endswith('-live-check.json') or (path.suffix==".tmp" and path.with_suffix(".json").name in forbidden_names) or any(p in ('private','devices','logs','captures','scene-migrations') for p in rel.parts) or any(part.startswith('python-runtime') for part in rel.parts) or path.suffix.lower() in ('.pem','.key','.p12','.elf','.hex','.bin','.uf2','.pyc','.zip','.partial','.chunk','.log') or any(part.endswith('.app') for part in rel.parts):
             errors.append((str(rel),'local/generated/credential file'));continue
         data=read_bytes(path) if read_bytes is not None else path.read_bytes()
         if str(rel) in REVIEWED_MEDIA:

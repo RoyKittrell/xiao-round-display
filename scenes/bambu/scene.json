@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "bambu",
+  "name": "Bambu Printer",
+  "renderer": "native",
+  "native_id": 10,
+  "options": []
+}

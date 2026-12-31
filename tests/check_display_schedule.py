@@ -18,6 +18,9 @@ preamble=r'''
 #include <algorithm>
 #include "DisplaySchedule.h"
 #include "HostFrames.h"
+#include "SceneCache.h"
+#include "SceneLibrary.h"
+SceneLibrary<SceneCache> sceneLibrary;
 int hostPrevious=2;
 #include "ScreenOrientation.h"
 ScreenOrientation screenOrientation;

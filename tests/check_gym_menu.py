@@ -153,6 +153,20 @@ harness=r'''
   let toggle=folderMenu.items.first{$0.title=="Glow"}!;reconnecting.folderOption(toggle)
   assert((reconnecting.pluginSettings["options"] as? [String:[String:Any]])?["sample"]?["glow"] as? Bool==false)
   reconnecting.clearFolderScene();assert(reconnecting.pluginSettings["active"]==nil)
+  reconnecting.pluginCatalog=["version":1,"scenes":[["id":"clocks","name":"Clocks","renderer":"native","native_id":2,"options":[]],["id":"soft_orbits","name":"Soft Orbits","renderer":"local","options":[]]]]
+  reconnecting.health["hardware"]=["role":"desktop","local_scenes":true,"scene_count":10]
+  reconnecting.applySceneCatalog();assert(reconnecting.scenes.count==1 && reconnecting.scenes[0].id==2)
+  reconnecting.rebuild()
+  let included=reconnecting.menu.items.first{$0.title=="Include in Carousel"}!.submenu!.items[0].view as! SceneInclusionChecklist
+  assert(included.buttons.count==2)
+  reconnecting.toggleSceneInclusion("*");assert(reconnecting.prefs.enabledMask==1 && reconnecting.localFolderIncluded["soft_orbits"]==true)
+  reconnecting.toggleSceneInclusion("soft_orbits");assert(reconnecting.localFolderIncluded["soft_orbits"]==false)
+  reconnecting.toggleSceneInclusion("*");reconnecting.toggleSceneInclusion("*");assert(reconnecting.prefs.enabledMask==0 && reconnecting.localFolderIncluded["soft_orbits"]==false)
+  reconnecting.pluginSettings["active"]="soft_orbits";reconnecting.libraryState=["active_id":"soft_orbits"];reconnecting.device["scene"]=64
+  let saved=reconnecting.folderProfile()!;assert(saved.active=="soft_orbits")
+  reconnecting.applyFolderProfile(nil);assert(reconnecting.pluginSettings["active"]==nil)
+  reconnecting.applyFolderProfile(saved);assert(reconnecting.pluginSettings["active"] as? String=="soft_orbits")
+
   reconnecting.connectionSettings=["device_id":"usb:000000000000","selection_epoch":"new","mode":"usb"]
   reconnecting.rebuild();assert(reconnecting.menuRole=="unknown" && !reconnecting.menu.items.contains{$0.title=="Scenes"})
   let visibility=AppDelegate();visibility.menuIsOpen=true

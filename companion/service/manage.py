@@ -67,8 +67,8 @@ def prepare_runtime():
 def build(python_path=None):
  staged=Path(tempfile.mkdtemp(prefix='xiao-helper-build-',dir='/tmp'))/(NAME+'.app');contents=staged/'Contents';macos=contents/'MacOS';macos.mkdir(parents=True,exist_ok=True)
  info={'CFBundleName':NAME,'CFBundleDisplayName':NAME,'CFBundleIdentifier':LABEL,
-       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'40',
-       'CFBundleShortVersionString':'2.19.0','LSUIElement':True,
+       'CFBundleExecutable':NAME,'CFBundlePackageType':'APPL','CFBundleVersion':'41',
+       'CFBundleShortVersionString':'2.20.0','LSUIElement':True,
        'XIAOPythonPath':str(python_path or Path(sys.executable).absolute()),
        'NSBluetoothAlwaysUsageDescription':'Connects to your XIAO Round Display to send scene controls and live information without USB.',
        'NSLocationUsageDescription':'Uses your location once to set the local weather forecast on your XIAO display. The saved location is reused without continuous tracking.',
@@ -122,7 +122,8 @@ def main():
   runtime_python=DATA/'python-runtime/bin/python'
   staged=build(runtime_python) # Validate the app before replacing a running runtime.
   prepare_runtime()
-  if not (DATA/'scenes').exists():shutil.copytree(ROOT/'scenes',DATA/'scenes',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+  from scene_plugins.install import seed
+  seed(ROOT/'scenes',DATA)
   LOGS.mkdir(mode=0o700,parents=True,exist_ok=True);TARGET.parent.mkdir(parents=True,exist_ok=True)
   for folder in ('companion','assets/codex_usage','assets/sun','assets/bambu'):(DATA/folder).mkdir(parents=True,exist_ok=True)
   for label in (OLD_LABEL,LABEL):

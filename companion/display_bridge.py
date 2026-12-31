@@ -20,6 +20,7 @@ from device_registry import DeviceRegistry,Selection,SelectionChanged
 from gym_control import GymControl
 from display_control import Control
 from screen_orientation import Orientation
+from scene_plugins.device import DeviceLibrary
 from process_owner import check_owner,stop_orphan
 from display_transport import open_port,endpoint,is_connected,close_bluetooth,set_selection_guard
 from sources import build as build_sources
@@ -59,7 +60,7 @@ def send_printer(value,device=None,port=None):
             opened.reset_input_buffer();sync_clock(opened);send_printer(value,port=opened)
 
 class Dispatcher:
-    def __init__(self,registry,device,select=False,control=None):self.registry=registry;self.device=device;self.select=select;self.control=control;self.hardware=HardwareProfile(state_root());self.binding=None;self.orientation=Orientation(state_root())
+    def __init__(self,registry,device,select=False,control=None):self.registry=registry;self.device=device;self.select=select;self.control=control;self.hardware=HardwareProfile(state_root());self.binding=None;self.orientation=Orientation(state_root());self.scene_library=DeviceLibrary(ROOT,state_root())
     def identify(self,binding):
         with usb_lock(),open_port(self.device,115200,timeout=.15,write_timeout=5) as port:
             port.reset_input_buffer();profile=self.hardware.ensure(port,self.device)
@@ -75,7 +76,9 @@ class Dispatcher:
             if state.source.encode and data is not None and (force or time.monotonic()>=state.next_send):due.append((state,data,version))
         control_due=self.control is not None and self.control.due(force)
         orientation_due=self.binding is not None and self.hardware.value.get("rotation_supported",False) and self.orientation.due()
-        if not due and not control_due and not orientation_due:return
+        library_due=self.hardware.value.get('local_scenes',False) and self.scene_library.due()
+        if not due and not control_due and not orientation_due and not library_due:return
+        if self.control and self.scene_library.owns_selection():self.control.suppressed_selection=self.control.value['selection_token']
         if port is None:
             with usb_lock(),open_port(self.device,115200,timeout=.2,write_timeout=5) as opened:
                 opened.reset_input_buffer();profile=self.hardware.ensure(opened,self.device)
@@ -86,12 +89,14 @@ class Dispatcher:
                     result=self.control.send(opened)
                     if result:self.hardware.observe_boot(result.get("boot_id"))
                 if orientation_due:self.orientation.service(opened,self.binding)
+                if library_due:self.scene_library.service(opened,self.binding,self.hardware.value)
                 self._packets(opened,due)
         else:
             if control_due:
                 result=self.control.send(port)
                 if result:self.hardware.observe_boot(result.get("boot_id"))
             if orientation_due:self.orientation.service(port,self.binding)
+            if library_due:self.scene_library.service(port,self.binding,self.hardware.value)
             self._packets(port,due)
     def _packets(self,port,due):
         if self.hardware.value.get("role")!="desktop":return
@@ -113,8 +118,7 @@ class Dispatcher:
         if self.hardware.value.get("role")!="desktop":return
         def folder_active():
             if not self.hardware.value.get('host_scenes',False):return False
-            try:return bool(json.loads((state_root()/'scene-plugin-settings.json').read_text()).get('active'))
-            except (OSError,ValueError):return False
+            return self.scene_library.mac_active()
         for state in sorted(self.registry.states,key=lambda s:s.source.id!='scene_plugins'):
             data,version=state.read()
             if not state.source.transfer or data is None or version==state.last_sent_version:continue
@@ -206,7 +210,7 @@ def main():
                             prepare_preferences(ROOT,binding.id,'desktop')
                             registry=Registry(build_sources(ROOT,workroot));registry.start();sources_started=True
                             control=Control(workroot);dispatcher.registry=registry;dispatcher.control=control
-                        connected=True;dispatcher.orientation.reconnect()
+                        connected=True;dispatcher.orientation.reconnect();dispatcher.scene_library.reconnect()
                         if control:control.reconnect()
                         registry.reconnect()
                         if profile.get('role')=='gym':gym.begin_session(binding)

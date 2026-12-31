@@ -27,6 +27,7 @@ def create(root,target):
   if identifier not in catalog.scenes:
    from device_registry import atomic
    value['active']=None;atomic(path,value);raise ValueError('Selected scene folder was removed or is invalid')
+  if catalog.scenes[identifier]['renderer']!='mac':return None
   with tempfile.TemporaryDirectory(prefix='xiao-scene-') as tmp:
    request=Path(tmp)/'request.json';output=Path(tmp)/'frame.png'
    request.write_text(json.dumps({'root':str(root/'scenes'),'id':identifier,'options':value.get('options',{}).get(identifier,{}),'context':{'elapsed':time.monotonic()-began,'unix_time':time.time()}}))

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "game_of_life",
+  "name": "Game of Life",
+  "renderer": "native",
+  "native_id": 8,
+  "options": []
+}

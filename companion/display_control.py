@@ -39,7 +39,7 @@ def atomic(path,value):
 class Control:
     def __init__(self,root):
         self.root=Path(root);self.path=self.root/'display-preferences.json';self.status_path=self.root/'control-status.json'
-        self.value=dict(DEFAULTS);self.mtime=None;self.next_send=0;self.pending_brightness=False;self.error=None;self.boot_id=0;self.protocol_version=2
+        self.value=dict(DEFAULTS);self.mtime=None;self.next_send=0;self.pending_brightness=False;self.error=None;self.boot_id=0;self.protocol_version=2;self.suppressed_selection=None
         if not self.path.exists():atomic(self.path,self.value)
         self.poll();self.consumed_brightness=self.value['brightness_token'];self.pending_brightness=False
     def poll(self):
@@ -73,7 +73,8 @@ class Control:
                 probe={**self.value,'revision':(self.value['revision']^0x80000000) or 0x7fffffff,
                        'selected_scene':-1,'selection_token':0}
                 self.boot_id=self.exchange(port,probe)['boot_id']
-            result=self.exchange(port,self.value,self.pending_brightness,self.boot_id)
+            value=self.value if self.suppressed_selection!=self.value['selection_token'] else {**self.value,'selected_scene':-1}
+            result=self.exchange(port,value,self.pending_brightness,self.boot_id)
             self.boot_id=result['boot_id'];result.update(updated_at=int(time.time()),error=None)
             atomic(self.status_path,result)
             self.consumed_brightness=self.value['brightness_token'];self.pending_brightness=False;self.error=None;self.next_send=time.monotonic()+5

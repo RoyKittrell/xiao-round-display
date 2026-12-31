@@ -75,16 +75,18 @@ brightness and screen-power controls. **Screen Orientation → Rotate 90° Left 
 Right** turns the selected display and its touch coordinates, independently of
 other connected boards. Rotation needs matching updated firmware.
 Profiles contain settings, not credentials.
-Helper **2.19.0** restores its menu icon after wake/display changes and opens
+Helper **2.20.0** restores its menu icon after wake/display changes and opens
 controls when the app is reopened. Remembered devices retain their scene and
 profile menus during connection failures; live hardware actions still require
 positive identification. Per-device source restrictions can keep a gift/test
 display separate from the owner's explicitly enabled feeds.
 
-**Folder scenes:** write a Pillow renderer and a small manifest, drop its folder
-into the helper's Scenes Folder, and its scene/options appear automatically.
-Matching Desktop receiver firmware is required once; subsequent scene edits do
-not require flashing. [Authoring and limits](docs/FOLDER_SCENES.md).
+**Folder scenes:** every shipped scene has a folder definition. Add a supported
+local drawing scene and its options appear automatically; the helper uploads
+its definitions once and the XIAO renders from cache at its normal frame cadence.
+Existing scenes, profiles and carousel controls are retained. One initial receiver
+firmware update is required. ESP32 caches survive a restart; Nordic caches last
+for the current powered session. [Authoring, hardware and limits](docs/FOLDER_SCENES.md).
 
 All scenes remain in source when excluded from the carousel. Retired modules
 are preserved separately in `optional_assets/`.

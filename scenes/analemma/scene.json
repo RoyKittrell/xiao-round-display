@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "analemma",
+  "name": "Analemma",
+  "renderer": "native",
+  "native_id": 3,
+  "options": []
+}

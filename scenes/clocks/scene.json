@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "clocks",
+  "name": "Clocks",
+  "renderer": "native",
+  "native_id": 2,
+  "options": []
+}

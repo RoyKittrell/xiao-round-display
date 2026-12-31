@@ -104,3 +104,11 @@ Wi-Fi, then a Bluetooth pair bound to the same selected device. Do not import
 another owner’s pairing files or infer that a similarly named nearby display is
 safe to control. Validate S3, C6 and Nordic compilation separately. C6 Wi-Fi/TLS
 runtime memory is not yet hardware-qualified; do not claim otherwise.
+
+## Adding scenes
+
+Start with [the folder scene guide](FOLDER_SCENES.md). Every shipped scene has a
+manifest under `scenes/`; new `renderer: local` definitions use the cached drawing
+language and need no per-scene firmware build. Keep native IDs and existing
+settings intact. Do not substitute Mac pixel streaming for smooth local playback.
+A new reusable rendering capability still requires an explicit engine update.

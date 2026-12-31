@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 struct Preferences: Codable {
     var schemaVersion=1, revision:UInt32=1, enabledMask=1023
@@ -12,6 +13,23 @@ struct Preferences: Codable {
 
 func nextToken(_ value:UInt32)->UInt32 { value == UInt32.max ? 1:value+1 }
 
+enum SceneOption:Codable,Equatable {
+ case bool(Bool),integer(Int),text(String)
+ init?(_ value:Any){
+  if let n=value as? NSNumber{if CFGetTypeID(n)==CFBooleanGetTypeID(){self = .bool(n.boolValue)}else{self = .integer(n.intValue)}}else if let s=value as? String{self = .text(s)}else{return nil}
+ }
+ init(from decoder:Decoder)throws{let c=try decoder.singleValueContainer();if let v=try? c.decode(Bool.self){self = .bool(v)}else if let v=try? c.decode(Int.self){self = .integer(v)}else if let v=try? c.decode(String.self){self = .text(v)}else{throw ProfileError.invalidSettings}}
+ func encode(to encoder:Encoder)throws{var c=encoder.singleValueContainer();switch self{case .bool(let v):try c.encode(v);case .integer(let v):try c.encode(v);case .text(let v):try c.encode(v)}}
+ var foundation:Any{switch self{case .bool(let v):return v;case .integer(let v):return v;case .text(let v):return v}}
+}
+struct FolderProfile:Codable,Equatable {
+ var included:[String:Bool],options:[String:[String:SceneOption]],active:String?
+ func validate()throws{
+  func valid(_ id:String)->Bool{id.range(of:"^[a-z][a-z0-9_]{0,47}$",options:.regularExpression) != nil}
+  guard included.count<=128,options.count<=128,included.keys.allSatisfy(valid),options.keys.allSatisfy(valid),active==nil || valid(active!) else{throw ProfileError.invalidSettings}
+  for values in options.values{guard values.count<=12,values.keys.allSatisfy(valid) else{throw ProfileError.invalidSettings};for value in values.values{switch value{case .integer(let n):guard (-3600000...3600000).contains(n) else{throw ProfileError.invalidSettings};case .text(let s):guard s.count<=40 else{throw ProfileError.invalidSettings};case .bool:break}}}
+ }
+}
 // Only user settings belong in a snapshot. USB revisions and action tokens
 // always come from the live preferences, never from a saved profile.
 struct ProfileSettings: Codable, Equatable {
@@ -19,6 +37,7 @@ struct ProfileSettings: Codable, Equatable {
     var dayBrightness:Int, nightBrightness:Int, appearance:Int, power:Int
     var selectedScene:Int
     var clockMask:Int?=nil
+    var folder:FolderProfile?=nil
     var includedClocks:Int {clockMask ?? 1023}
 
     init(_ prefs:Preferences, currentScene:Int, day:Int?=nil, night:Int?=nil) {
@@ -32,6 +51,7 @@ struct ProfileSettings: Codable, Equatable {
         }
     }
     func validate() throws {
+        try folder?.validate()
         guard (0...1023).contains(enabledMask), (0...1023).contains(includedClocks), (60...3600).contains(intervalSeconds),
               (0...100).contains(dayBrightness), (0...100).contains(nightBrightness),
               (0...2).contains(appearance), (0...2).contains(power),
@@ -56,7 +76,7 @@ struct ProfileSettings: Codable, Equatable {
         return result
     }
     func matches(_ current:ProfileSettings)->Bool {
-        enabledMask==current.enabledMask && includedClocks==current.includedClocks && carousel==current.carousel && intervalSeconds==current.intervalSeconds &&
+        (folder==nil ? (current.folder?.included.isEmpty ?? true) && current.folder?.active==nil:folder==current.folder) && enabledMask==current.enabledMask && includedClocks==current.includedClocks && carousel==current.carousel && intervalSeconds==current.intervalSeconds &&
         dayBrightness==current.dayBrightness && nightBrightness==current.nightBrightness &&
         appearance==current.appearance && power==current.power && (carousel || selectedScene==current.selectedScene)
     }

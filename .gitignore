@@ -93,3 +93,6 @@ source-policy.tmp
 scene-plugin-settings.json
 
 scene-plugin-catalog.json
+
+scene-library-status.json
+scene-migrations/

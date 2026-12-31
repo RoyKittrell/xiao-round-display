@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "solar_system",
+  "name": "Solar System",
+  "renderer": "native",
+  "native_id": 5,
+  "options": []
+}

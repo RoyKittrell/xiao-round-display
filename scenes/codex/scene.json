@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "codex",
+  "name": "Codex Usage",
+  "renderer": "native",
+  "native_id": 9,
+  "options": []
+}

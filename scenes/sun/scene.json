@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "sun",
+  "name": "Sun",
+  "renderer": "native",
+  "native_id": 6,
+  "options": []
+}

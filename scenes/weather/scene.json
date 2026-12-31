@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "weather",
+  "name": "Weather",
+  "renderer": "native",
+  "native_id": 11,
+  "options": []
+}

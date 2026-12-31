@@ -20,6 +20,12 @@ def identify(lines,endpoint):
             if match:firmware=match[1];gym_chip=bytes.fromhex(match[2])[::-1].hex();gym_status=line
     ota={"host_scenes":any(line=="HOST_SCENES supported=1" for line in lines)}
     for line in lines:
+        if line.startswith('LOCAL_SCENES '):
+            fields=dict(re.findall(r'([a-z_]+)=([^\s]+)',line))
+            ota['local_scenes']=fields.get('supported')=='1' and fields.get('version')=='1'
+            ota['local_scenes_persistent']=fields.get('persistent')=='1'
+            if fields.get('native') in ('10','11'):ota['native_scene_count']=int(fields['native'])
+    for line in lines:
         if re.fullmatch(r"ORIENTATION turns=[0-3]",line):ota["rotation_supported"]=True
     for line in lines:
         if line.startswith('OTA '):
@@ -47,7 +53,7 @@ def identify(lines,endpoint):
     wifi_firmware=wifi and (wifi_line or '-wifi' in firmware)
     return {**ota,'role':'desktop' if family!='unknown' else 'unknown','family':family,'model':name,'firmware':firmware,'identified':family!='unknown',
             'usb':True,'bluetooth':ble,'wifi_hardware':wifi,'wifi_firmware':wifi_firmware,
-            'wifi_rows':wifi_firmware,'control_version':1 if legacy else 2,'scene_count':9 if legacy else 10,
+            'wifi_rows':wifi_firmware,'control_version':1 if legacy else 2,'scene_count':9 if legacy else ota.get('native_scene_count',10),
             'clock_filters':not legacy,'firmware_update_recommended':legacy,'usb_setup_chunk':32,'usb_setup_pause_ms':15,
             'endpoint':str(endpoint),'updated_at':int(time.time())}
 
@@ -65,13 +71,13 @@ class HardwareProfile:
         port.write(b'?\n');port.flush();end=time.monotonic()+.6;lines=[]
         while time.monotonic()<end:
             line=port.readline().decode('ascii',errors='replace').strip()
-            if line.startswith(('FIRMWARE ','WIFI ','STATUS ','OTA ','ORIENTATION ','HOST_SCENES ')):lines.append(line[:400])
+            if line.startswith(('FIRMWARE ','WIFI ','STATUS ','OTA ','ORIENTATION ','HOST_SCENES ','LOCAL_SCENES ')):lines.append(line[:400])
             if line.startswith(('SUN rows=','UI ')):break
         if identify(lines,target).get('role')=='unknown':
             port.write(b'STATUS\n');port.flush();end=time.monotonic()+1.5
             while time.monotonic()<end:
                 line=port.readline().decode('ascii',errors='replace').strip()
-                if line.startswith(('STATUS ','OTA ','ORIENTATION ','HOST_SCENES ')):lines.append(line[:400])
+                if line.startswith(('STATUS ','OTA ','ORIENTATION ','HOST_SCENES ','LOCAL_SCENES ')):lines.append(line[:400])
                 if line.startswith('UI '):break
         self.value=identify(lines,target);self.probed=bool(self.value['firmware']);self.save()
         return self.value

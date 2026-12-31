@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "moon",
+  "name": "Moon",
+  "renderer": "native",
+  "native_id": 4,
+  "options": []
+}

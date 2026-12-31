@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "star_systems",
+  "name": "Star Systems",
+  "renderer": "native",
+  "native_id": 7,
+  "options": []
+}
